@@ -1,5 +1,10 @@
-import type { Network } from "@wormhole-foundation/sdk-connect";
-import { createVAA, encoding, networkPlatformConfigs } from "@wormhole-foundation/sdk-connect";
+import type { ChainsConfig, Network } from "@wormhole-foundation/sdk-connect";
+import {
+  Wormhole,
+  createVAA,
+  encoding,
+  networkPlatformConfigs,
+} from "@wormhole-foundation/sdk-connect";
 import type {
   CantonUnsignedTransaction,
   DisclosedContract,
@@ -9,11 +14,14 @@ import {
   CORE_PACKAGE_ID_0_12_3,
   CantonLedgerClient,
   CantonLocalSigner,
+  CantonPlatform,
   StaticDisclosureSource,
   emitterAddress,
 } from "@wormhole-foundation/sdk-canton";
 import type { CantonWormholeCoreOptions } from "../../src/core.js";
 import { CantonWormholeCore } from "../../src/core.js";
+// Registers the protocol, for the test that goes through a Wormhole instance.
+import "../../src/index.js";
 import type { MockReply } from "../../../../__tests__/mocks/ledger.js";
 import { mockFetch } from "../../../../__tests__/mocks/ledger.js";
 import {
@@ -120,6 +128,47 @@ describe("construction", () => {
     await expect(CantonWormholeCore.fromRpc(ledger, {})).rejects.toThrow(
       /exactly one configured Canton chain, found 0/,
     );
+  });
+
+  it("fromRpc ignores the chains of other platforms in the config", async () => {
+    const ledger = new CantonLedgerClient({ baseUrl: "http://participant.test" });
+    const canton = {
+      ...networkPlatformConfigs("Devnet", "Canton").Canton!,
+      contracts: { coreBridge: SANDBOX_GG },
+    };
+    const others = {
+      ...networkPlatformConfigs("Devnet", "Evm"),
+      ...networkPlatformConfigs("Devnet", "Solana"),
+    };
+    expect(Object.keys(others).length).toBeGreaterThan(1);
+    const core = await CantonWormholeCore.fromRpc(ledger, { ...others, Canton: canton } as never);
+    expect([core.chain, core.guardianGovernance]).toEqual(["Canton", SANDBOX_GG]);
+    await expect(CantonWormholeCore.fromRpc(ledger, others as never)).rejects.toThrow(
+      /exactly one configured Canton chain, found 0/,
+    );
+  });
+
+  it("serves chain.parseTransaction of a Wormhole instance, read as the platform's readers", async () => {
+    const { fetchFunction, requests } = mockFetch({
+      "/v2/updates/update-by-id": [{ json: clone(SANDBOX_PUBLISH_UPDATE) }],
+    });
+    // A Wormhole instance gives the platform the config of every chain of the network.
+    class Platform<N extends Network> extends CantonPlatform<N> {
+      constructor(network: N, chains?: ChainsConfig<N, "Canton">) {
+        super(network, chains, { fetch: fetchFunction, readAs: [SANDBOX_PUBLISHER] });
+      }
+    }
+    const wh = new Wormhole("Devnet", [Platform], {
+      chains: {
+        Canton: { rpc: "http://participant.test", contracts: { coreBridge: SANDBOX_GG } },
+      },
+    });
+    const ids = await wh.getChain("Canton").parseTransaction(UPDATE_ID);
+    expect(ids).toHaveLength(1);
+    expect(ids[0]!.emitter.equals(emitterAddress(SANDBOX_GG, SANDBOX_PUBLISHER, 0))).toBe(true);
+    const eventFormat = (requests[0]!.body as any).updateFormat.includeTransactions.eventFormat;
+    expect(Object.keys(eventFormat.filtersByParty)).toEqual([SANDBOX_PUBLISHER]);
+    expect(eventFormat.filtersForAnyParty).toBeUndefined();
   });
 
   it("takes the disclosure source from the options, the connection, or the network", () => {
@@ -451,6 +500,20 @@ describe("verifyMessage", () => {
     expect(exercise.choiceArgument.verifier).toBe(SANDBOX_PUBLISHER);
     expect(exercise.choiceArgument.encodedVAA.tag).toBe("EncodedVaa");
     expect(exercise.choiceArgument.encodedVAA.value).toMatch(/^01000000000000000001/);
+
+    // The choice is nonconsuming, so a second verification is the same command content. Each
+    // call has its own command id, or the participant would reject the second as a duplicate.
+    const { core } = setup();
+    const [first] = await collect(core.verifyMessage(SANDBOX_PUBLISHER, vaa));
+    const [second] = await collect(core.verifyMessage(SANDBOX_PUBLISHER, vaa));
+    expect(second!.transaction.commands).toEqual(first!.transaction.commands);
+    expect(second!.transaction.commandId).not.toBe(first!.transaction.commandId);
+    // A rebuild of one call keeps its id; a caller's id is used as given.
+    expect((await first!.rebuild!()).commandId).toBe(first!.transaction.commandId);
+    const [named] = await collect(
+      core.verifyMessage(SANDBOX_PUBLISHER, vaa, { commandId: "verify-1" }),
+    );
+    expect(named!.transaction.commandId).toBe("verify-1");
   });
 });
 
@@ -478,6 +541,31 @@ describe("parseTransaction and parseMessages", () => {
           .filtersByParty,
       ),
     ).toEqual([SANDBOX_GG]);
+    // The readers of the connection (CantonPlatformOptions.readAs) come after the client's own.
+    const { fetchFunction, requests } = mockFetch({
+      "/v2/updates/update-by-id": [{ json: update() }, { json: update() }],
+    });
+    const connection = new CantonLedgerClient({
+      baseUrl: "http://participant.test",
+      fetch: fetchFunction,
+      readAs: [SANDBOX_PUBLISHER],
+    });
+    const source = new StaticDisclosureSource({ core: [coreState(), emitterRegistry()] });
+    const contracts = { coreBridge: SANDBOX_GG };
+    await new CantonWormholeCore("Devnet", "Canton", connection, contracts).parseTransaction(
+      UPDATE_ID,
+    );
+    await CantonWormholeCore.withOptions("Devnet", "Canton", connection, contracts, {
+      disclosureSource: source,
+      readAs: [SANDBOX_GG],
+    }).parseTransaction(UPDATE_ID);
+    expect(
+      requests.map((request) =>
+        Object.keys(
+          (request.body as any).updateFormat.includeTransactions.eventFormat.filtersByParty,
+        ),
+      ),
+    ).toEqual([[SANDBOX_PUBLISHER], [SANDBOX_GG]]);
     const anyParty = setup(replyWith(update()));
     await anyParty.core.parseTransaction(UPDATE_ID);
     expect(

@@ -431,10 +431,33 @@ describeLedger("Canton core protocol on a ledger", () => {
     const verifier = new CantonLocalSigner("Canton", ledger, party["verifier"]!, {
       userId: USER_ID,
     });
-    const [updateId] = await verifier.signAndSend(
+    const [firstVerify] = await collect(core.verifyMessage(party["verifier"]!, signed));
+    const [updateId] = await verifier.signAndSend([firstVerify!]);
+    expect(updateId).toMatch(/^1220/);
+
+    // ParseAndVerifyVAA is nonconsuming, so a second verification is the same command content.
+    // It commits because each verifyMessage call has a command id of its own.
+    const [secondUpdateId] = await verifier.signAndSend(
       await collect(core.verifyMessage(party["verifier"]!, signed)),
     );
-    expect(updateId).toMatch(/^1220/);
+    expect(secondUpdateId).toMatch(/^1220/);
+    expect(secondUpdateId).not.toBe(updateId);
+    // Under the command id of the first one, which an id derived from the content would be, the
+    // participant rejects the repeat as a duplicate.
+    let duplicate: unknown = "accepted";
+    try {
+      await verifier.signAndSend(
+        await collect(
+          core.verifyMessage(party["verifier"]!, signed, {
+            commandId: firstVerify!.transaction.commandId,
+          }),
+        ),
+      );
+    } catch (err) {
+      duplicate = rejection(err);
+    }
+    recorded["verifyDuplicateCommandId"] = duplicate;
+    expect(duplicate).toMatchObject({ code: "DUPLICATE_COMMAND" });
 
     const unsigned = serialize(publishedVaa);
     let outcome: unknown = "accepted";

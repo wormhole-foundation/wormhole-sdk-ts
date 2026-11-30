@@ -1,10 +1,14 @@
 import { isSignAndSendSigner } from "@wormhole-foundation/sdk-connect";
 import type { JsTransaction } from "../../src/ledger.js";
-import { CantonLedgerError } from "../../src/ledger.js";
+import {
+  CantonLedgerClient,
+  CantonLedgerError,
+  CantonTokenProviderError,
+} from "../../src/ledger.js";
 import { CantonLocalSigner, getCantonSigner } from "../../src/signer.js";
 import type { CantonCommandEnvelope } from "../../src/unsignedTransaction.js";
 import { CantonUnsignedTransaction, buildCommandEnvelope } from "../../src/unsignedTransaction.js";
-import { mockLedger } from "../mocks/ledger.js";
+import { mockFetch, mockLedger } from "../mocks/ledger.js";
 
 const PARTY = `publisher::1220${"ab".repeat(32)}`;
 const OTHER = `other::1220${"cd".repeat(32)}`;
@@ -173,6 +177,69 @@ describe("CantonLocalSigner", () => {
     await expect(signer.signAndSend([tx])).rejects.toThrow(
       /Canton submit of command publish-9: result unknown \(fetch failed\)/,
     );
+  });
+
+  it("rebuilds after a locked contract, which a transaction in flight is replacing", async () => {
+    const locked = {
+      status: 409,
+      json: { code: "LOCAL_VERDICT_LOCKED_CONTRACTS", cause: "locked", context: {} },
+    };
+    const { ledger, requests } = mockLedger({ [SUBMIT]: [locked, committed("1220dd")] });
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY);
+    const tx = new CantonUnsignedTransaction(
+      envelopeFor(1, "publish-2"),
+      "Devnet",
+      "Canton",
+      "publish",
+      false,
+      async () => envelopeFor(2),
+    );
+    expect(await signer.signAndSend([tx])).toEqual(["1220dd"]);
+    expect(
+      requests.map(
+        (request) => (request.body as any).commands.disclosedContracts[0].createdEventBlob,
+      ),
+    ).toEqual(["blob-1", "blob-2"]);
+  });
+
+  it("a failing token provider is not an unknown result: nothing was submitted", async () => {
+    const { fetchFunction, requests } = mockFetch({ [SUBMIT]: [committed("1220aa")] });
+    const ledger = new CantonLedgerClient({
+      baseUrl: "http://participant.test",
+      tokenProvider: async () => {
+        throw new Error("token endpoint answered HTTP 500");
+      },
+      fetch: fetchFunction,
+    });
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY);
+    const tx = new CantonUnsignedTransaction(envelopeFor(1), "Devnet", "Canton", "publish");
+    const error = await signer.signAndSend([tx]).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(CantonTokenProviderError);
+    expect((error as Error).message).toMatch(
+      /was not sent: the token provider failed \(token endpoint answered HTTP 500\)/,
+    );
+    expect((error as Error).message).not.toMatch(/result unknown/);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("an error of onTransaction is the callback's own: the transaction is committed", async () => {
+    const { ledger, requests } = mockLedger({ [SUBMIT]: [committed("1220aa")] });
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY, {
+      onTransaction: () => {
+        throw new Error("callback failed");
+      },
+    });
+    const tx = new CantonUnsignedTransaction(
+      envelopeFor(1),
+      "Devnet",
+      "Canton",
+      "publish",
+      false,
+      async () => envelopeFor(2),
+    );
+    const error = await signer.signAndSend([tx]).catch((err: unknown) => err);
+    expect((error as Error).message).toBe("callback failed");
+    expect(requests).toHaveLength(1);
   });
 
   it("refuses a command that does not act as the signer", async () => {

@@ -118,6 +118,17 @@ export function deriveCommandId(
   )}`;
 }
 
+/**
+ * A command id no other submission has. It is for a command whose repeat is a new request and
+ * not a retry, such as a nonconsuming check: under an id derived from the content, the
+ * participant would reject the repeat as a duplicate for the whole deduplication period.
+ */
+export function uniqueCommandId(): string {
+  const random = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(random);
+  return `${DERIVED_COMMAND_ID_PREFIX}${encoding.hex.encode(random)}`;
+}
+
 function commandCount(commands: unknown): number {
   return Array.isArray(commands) ? commands.length : 0;
 }

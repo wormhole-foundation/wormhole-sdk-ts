@@ -48,6 +48,13 @@ export interface CantonPlatformOptions {
    * token (its manager's tokenDecimals). getDecimals and getBalance use them.
    */
   instrumentDecimals?: Readonly<Record<string, number>>;
+  /**
+   * Parties whose view of a transaction is read when a call names none, for example by
+   * chain.parseTransaction(txid). The token must read as each of them; the party that submitted
+   * a transaction can always read it. Without them a transaction is read for any party, which
+   * needs a token with the CanReadAsAnyParty right.
+   */
+  readAs?: readonly string[];
   fetch?: FetchFunction;
 }
 
@@ -126,6 +133,7 @@ export class CantonPlatform<N extends Network>
       ...(this.options.instrumentDecimals
         ? { instrumentDecimals: this.options.instrumentDecimals }
         : {}),
+      ...(this.options.readAs ? { readAs: this.options.readAs } : {}),
       ...(this.options.tokenProvider
         ? { tokenProvider: this.options.tokenProvider }
         : token

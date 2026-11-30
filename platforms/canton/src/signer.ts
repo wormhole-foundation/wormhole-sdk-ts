@@ -6,7 +6,7 @@ import type {
 } from "@wormhole-foundation/sdk-connect";
 import { SUBMIT_MAX_ATTEMPTS } from "./constants.js";
 import type { CantonLedgerClient, JsTransaction } from "./ledger.js";
-import { CantonLedgerError, isInactiveContractError } from "./ledger.js";
+import { CantonLedgerError, CantonTokenProviderError, isInactiveContractError } from "./ledger.js";
 import type { CantonChains } from "./types.js";
 import { _platform, parseCantonPartyId } from "./types.js";
 import type { CantonCommandEnvelope, CantonUnsignedTransaction } from "./unsignedTransaction.js";
@@ -24,9 +24,11 @@ export interface CantonLocalSignerOptions {
 /**
  * Signer for a party local to the participant: the participant signs, and a token with actAs
  * rights for the party authorises the submission. Each transaction goes through submit-and-wait;
- * the result is the update id. When the ledger reports an inactive contract and the transaction
- * has a rebuild function, the signer rebuilds it with fresh contract ids and resubmits it under
- * the first command id, a bounded number of times.
+ * the result is the update id. When the ledger reports an inactive or locked contract and the
+ * transaction has a rebuild function, the signer rebuilds it with fresh contract ids and
+ * resubmits it under the first command id, a bounded number of times. A failure with no answer
+ * of the ledger is reported as "result unknown"; a token provider failure
+ * (CantonTokenProviderError) and an error thrown by onTransaction are rethrown as they are.
  */
 export class CantonLocalSigner<N extends Network, C extends CantonChains>
   implements SignAndSendSigner<N, C>
@@ -80,11 +82,14 @@ export class CantonLocalSigner<N extends Network, C extends CantonChains>
           ? { userId: this._options.userId }
           : {}),
       };
+      let transaction: JsTransaction;
       try {
-        const transaction = await this._ledger.submitAndWaitForTransaction(commands);
-        this._options.onTransaction?.(transaction);
-        return transaction.updateId;
+        transaction = await this._ledger.submitAndWaitForTransaction(commands);
       } catch (err) {
+        // The token provider failed before the request was sent: nothing was submitted.
+        if (err instanceof CantonTokenProviderError) throw err;
+        // No answer of the ledger (timeout, network failure, unreadable response): the command
+        // may or may not have committed.
         if (!(err instanceof CantonLedgerError))
           throw new Error(
             `Canton submit of command ${commandId}: result unknown (${(err as Error).message}). ` +
@@ -93,7 +98,12 @@ export class CantonLocalSigner<N extends Network, C extends CantonChains>
         if (attempt >= this.maxAttempts || !tx.rebuild || !isInactiveContractError(err)) throw err;
         envelope = await tx.rebuild();
         this.checkEnvelope(envelope);
+        continue;
       }
+      // Outside the try: the transaction is committed, so an error of the callback is the
+      // callback's own and not an unknown result of the submission.
+      this._options.onTransaction?.(transaction);
+      return transaction.updateId;
     }
   }
 }

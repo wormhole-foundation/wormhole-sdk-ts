@@ -2,6 +2,7 @@ import type { FetchFunction, TokenRequest } from "../../src/ledger.js";
 import {
   CantonLedgerClient,
   CantonLedgerError,
+  CantonTokenProviderError,
   fetchJsonBounded,
   isInactiveContractError,
   oauthClientCredentialsTokenProvider,
@@ -240,6 +241,41 @@ describe("CantonLedgerClient", () => {
     expect(error).toBeInstanceOf(CantonLedgerError);
     expect((error as CantonLedgerError).status).toBe(401);
     expect(requests).toHaveLength(2);
+  });
+
+  it("a failing token provider: a CantonTokenProviderError, and nothing is sent", async () => {
+    const { fetchFunction, requests } = mockFetch({
+      "/v2/state/ledger-end": [{ json: { offset: 1 } }],
+    });
+    const cause = new Error("OAuth token request to auth.example failed with HTTP 500");
+    const client = new CantonLedgerClient({
+      baseUrl: "http://ledger",
+      tokenProvider: async () => {
+        throw cause;
+      },
+      fetch: fetchFunction,
+    });
+    const error = await client.ledgerEnd().catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(CantonTokenProviderError);
+    expect((error as Error).message).toBe(
+      "GET /v2/state/ledger-end was not sent: the token provider failed (OAuth token request to auth.example failed with HTTP 500)",
+    );
+    expect((error as Error).cause).toBe(cause);
+    expect(requests).toHaveLength(0);
+  });
+
+  it("keeps the reading parties of its options, and checks them", () => {
+    const party = `reader::1220${"ab".repeat(32)}`;
+    expect(new CantonLedgerClient({ baseUrl: "http://ledger" }).readAs).toBeUndefined();
+    expect(new CantonLedgerClient({ baseUrl: "http://ledger", readAs: [party] }).readAs).toEqual([
+      party,
+    ]);
+    expect(() => new CantonLedgerClient({ baseUrl: "http://ledger", readAs: [] })).toThrow(
+      /readAs is empty/,
+    );
+    expect(
+      () => new CantonLedgerClient({ baseUrl: "http://ledger", readAs: ["not-a-party"] }),
+    ).toThrow(/party id/);
   });
 
   it("without a token provider: no Authorization header and no retry", async () => {
@@ -517,6 +553,21 @@ describe("isInactiveContractError", () => {
         "/p",
         400,
         "LOCAL_VERDICT_INACTIVE_CONTRACTS(2,0): ...",
+        undefined,
+      ),
+      true,
+    ],
+    // A contract a transaction in flight uses: that transaction replaces it when it commits.
+    [
+      new CantonLedgerError("POST", "/p", 409, "", { code: "LOCAL_VERDICT_LOCKED_CONTRACTS" }),
+      true,
+    ],
+    [
+      new CantonLedgerError(
+        "POST",
+        "/p",
+        409,
+        "LOCAL_VERDICT_LOCKED_CONTRACTS(2,0): Rejected transaction is referring to locked contracts",
         undefined,
       ),
       true,

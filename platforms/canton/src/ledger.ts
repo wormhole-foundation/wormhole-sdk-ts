@@ -1,6 +1,7 @@
 // JSON Ledger API v2 client for one participant. The acting or reading party is an argument of
 // each call, not state of the client.
 import type { DisclosureSource } from "./disclosure.js";
+import { parseCantonPartyId } from "./types.js";
 import {
   DAML_DECIMAL_SCALE,
   LEDGER_REQUEST_MAX_ATTEMPTS,
@@ -209,12 +210,38 @@ export class CantonLedgerError extends Error {
   }
 }
 
-const INACTIVE_CONTRACT_CODES = new Set(["CONTRACT_NOT_FOUND", "LOCAL_VERDICT_INACTIVE_CONTRACTS"]);
-const INACTIVE_CONTRACT_PATTERN = /INACTIVE_CONTRACTS|CONTRACT_NOT_FOUND|contract not active/i;
+/**
+ * The token provider failed, so the request was not sent. For a submission the result is known:
+ * the command did not reach the participant.
+ */
+export class CantonTokenProviderError extends Error {
+  constructor(
+    readonly method: string,
+    readonly path: string,
+    cause: unknown,
+  ) {
+    super(
+      `${method} ${path} was not sent: the token provider failed (${
+        cause instanceof Error ? cause.message : String(cause)
+      })`,
+      { cause },
+    );
+    this.name = "CantonTokenProviderError";
+  }
+}
+
+const INACTIVE_CONTRACT_CODES = new Set([
+  "CONTRACT_NOT_FOUND",
+  "LOCAL_VERDICT_INACTIVE_CONTRACTS",
+  "LOCAL_VERDICT_LOCKED_CONTRACTS",
+]);
+const INACTIVE_CONTRACT_PATTERN =
+  /INACTIVE_CONTRACTS|LOCKED_CONTRACTS|CONTRACT_NOT_FOUND|contract not active/i;
 
 /**
- * True when a submission failed because a contract it references was archived or replaced.
- * A rebuilt transaction with fresh contract ids can succeed.
+ * True when a submission failed because a contract it references was archived or replaced, or is
+ * locked by a transaction still in flight, which archives or replaces it when it commits. A
+ * rebuilt transaction with fresh contract ids can succeed.
  */
 export function isInactiveContractError(err: unknown): boolean {
   if (err instanceof CantonLedgerError) {
@@ -405,6 +432,13 @@ export interface CantonLedgerClientOptions {
    * manager). CantonPlatform.getDecimals and getBalance use them; other instruments have 10.
    */
   instrumentDecimals?: Readonly<Record<string, number>>;
+  /**
+   * Parties whose view of a transaction the protocol clients built on this connection read when
+   * a call names none (CantonPlatformOptions.readAs). The token must read as each of them.
+   * Without them a transaction is read for any party, which needs a token with the
+   * CanReadAsAnyParty right.
+   */
+  readAs?: readonly string[];
 }
 
 /** Checks a token decimals value: an integer from 0 to the 10 decimals of a Daml Decimal */
@@ -423,6 +457,8 @@ export class CantonLedgerClient {
   readonly disclosureSource: DisclosureSource | undefined;
   /** See CantonLedgerClientOptions.instrumentDecimals */
   readonly instrumentDecimals: Readonly<Record<string, number>>;
+  /** See CantonLedgerClientOptions.readAs */
+  readonly readAs: readonly string[] | undefined;
   private readonly tokenProvider: TokenProvider | undefined;
   private readonly fetchFunction: FetchFunction | undefined;
   private readonly bounds: HttpBounds;
@@ -440,6 +476,11 @@ export class CantonLedgerClient {
     for (const [instrument, decimals] of Object.entries(options.instrumentDecimals ?? {}))
       instrumentDecimals[instrument] = checkInstrumentDecimals(decimals, instrument);
     this.instrumentDecimals = Object.freeze(instrumentDecimals);
+    if (options.readAs !== undefined && options.readAs.length === 0)
+      throw new Error("readAs is empty; leave it out to read for any party");
+    this.readAs = options.readAs
+      ? Object.freeze(options.readAs.map((party) => parseCantonPartyId(party)))
+      : undefined;
     this.tokenProvider = options.tokenProvider;
     this.fetchFunction = options.fetch;
     this.bounds = options.bounds ?? DEFAULT_HTTP_BOUNDS;
@@ -461,10 +502,15 @@ export class CantonLedgerClient {
     const url = new URL(ledgerPath.slice(1), this.baseUrl).href;
     for (let attempt = 1; attempt <= LEDGER_REQUEST_MAX_ATTEMPTS; attempt++) {
       const headers: Record<string, string> = {};
-      if (this.tokenProvider)
-        headers["Authorization"] = `Bearer ${await this.tokenProvider({
-          forceRefresh: attempt > 1,
-        })}`;
+      if (this.tokenProvider) {
+        let token: string;
+        try {
+          token = await this.tokenProvider({ forceRefresh: attempt > 1 });
+        } catch (err) {
+          throw new CantonTokenProviderError(method, ledgerPath, err);
+        }
+        headers["Authorization"] = `Bearer ${token}`;
+      }
       if (body !== undefined) headers["Content-Type"] = "application/json";
       const response = await fetchJsonBounded(
         url,

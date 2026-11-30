@@ -95,6 +95,17 @@ describe("CantonPlatform", () => {
     ).toBe(undefined);
   });
 
+  it("hands the configured reading parties to protocol clients through the connection", () => {
+    const reader = `reader::1220${"ab".repeat(32)}`;
+    const configured = new CantonPlatform("Devnet", configWith("http://participant.test"), {
+      readAs: [reader],
+    });
+    expect(configured.getRpc("Canton").readAs).toEqual([reader]);
+    expect(
+      new CantonPlatform("Devnet", configWith("http://p")).getRpc("Canton").readAs,
+    ).toBeUndefined();
+  });
+
   it("registers with Wormhole", () => {
     const wh = new Wormhole("Devnet", [CantonPlatform], {
       chains: { Canton: { rpc: "http://participant.test" } },

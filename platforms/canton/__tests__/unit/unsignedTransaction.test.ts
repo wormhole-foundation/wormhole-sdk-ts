@@ -5,6 +5,7 @@ import {
   buildCommandEnvelope,
   canonicalJson,
   deriveCommandId,
+  uniqueCommandId,
 } from "../../src/unsignedTransaction.js";
 
 const PARTY = `publisher::1220${"ab".repeat(32)}`;
@@ -75,6 +76,20 @@ describe("command id policy", () => {
     expect(deriveCommandId(publishCommand("beef"), [PARTY], SYNCHRONIZER)).not.toBe(base);
     expect(deriveCommandId(publishCommand(), [OTHER], SYNCHRONIZER)).not.toBe(base);
     expect(deriveCommandId(publishCommand(), [PARTY], "other::1220bb")).not.toBe(base);
+  });
+
+  it("makes a unique id that is a valid command id", () => {
+    const first = uniqueCommandId();
+    expect(first).toMatch(new RegExp(`^${DERIVED_COMMAND_ID_PREFIX}[0-9a-f]{32}$`));
+    expect(uniqueCommandId()).not.toBe(first);
+    expect(
+      buildCommandEnvelope({
+        command: publishCommand(),
+        actAs: [PARTY],
+        synchronizerId: SYNCHRONIZER,
+        commandId: first,
+      }).commandId,
+    ).toBe(first);
   });
 
   it("uses a caller-supplied id, and checks it", () => {

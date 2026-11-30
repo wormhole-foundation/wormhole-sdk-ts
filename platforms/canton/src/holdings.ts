@@ -127,8 +127,10 @@ export function holdingAmountRaw(
 }
 
 /**
- * Unlocked holdings of the instrument, in contract id order, until their sum covers the amount.
- * Throws when at most `maxInputs` holdings do not cover it.
+ * Unlocked holdings of the instrument, largest first (contract id order among equal amounts),
+ * until their sum covers the amount. Largest first uses the fewest inputs, so small holdings
+ * cannot crowd a sufficient one out of the `maxInputs` limit. Throws when the `maxInputs`
+ * largest holdings do not cover the amount.
  */
 export function selectInputHoldings(
   holdings: readonly CantonHolding[],
@@ -137,14 +139,25 @@ export function selectInputHoldings(
   decimals: number,
   maxInputs: number = INPUT_HOLDINGS_MAX,
 ): string[] {
+  // The order compares amounts at the full scale of a Daml Decimal, which every holding amount
+  // fits; only a selected holding must fit `decimals`.
   const candidates = holdings
     .filter((holding) => !holding.locked && sameInstrument(holding.instrumentId, instrumentId))
+    .map((holding) => ({ holding, size: holdingAmountRaw(holding.amount, DAML_DECIMAL_SCALE) }))
     .sort((left, right) =>
-      left.contractId < right.contractId ? -1 : left.contractId > right.contractId ? 1 : 0,
+      left.size !== right.size
+        ? left.size > right.size
+          ? -1
+          : 1
+        : left.holding.contractId < right.holding.contractId
+        ? -1
+        : left.holding.contractId > right.holding.contractId
+        ? 1
+        : 0,
     );
   const selected: string[] = [];
   let selectedRaw = 0n;
-  for (const holding of candidates) {
+  for (const { holding } of candidates) {
     if (selectedRaw >= rawAmount) break;
     if (selected.length === maxInputs) break;
     selected.push(holding.contractId);

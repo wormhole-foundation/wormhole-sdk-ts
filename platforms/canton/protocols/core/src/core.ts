@@ -1,5 +1,6 @@
 import type {
   AccountAddress,
+  Chain,
   ChainConfig,
   ChainsConfig,
   Contracts,
@@ -30,6 +31,7 @@ import {
   BlobEnvelopeAnchor,
   CORE_TEMPLATES,
   CantonAddress,
+  CantonPlatform,
   CantonUnsignedTransaction,
   GuardianDisclosureSource,
   buildCommandEnvelope,
@@ -42,6 +44,7 @@ import {
   pinnedCorePackageIds,
   readCreatedEventBlob,
   templateModuleAndEntity,
+  uniqueCommandId,
 } from "@wormhole-foundation/sdk-canton";
 import type { CoreStateView, EmitterRegistryView, EmitterView } from "./coreContracts.js";
 import {
@@ -78,8 +81,9 @@ export interface CantonWormholeCoreOptions {
   /** How the guardianGovernance signature of a disclosed contract is checked; default: blob envelope */
   anchorStrategy?: AnchorStrategy;
   /**
-   * Parties whose view parseTransaction and parseMessages read when the call names none. Without
-   * them, the transaction is read for any party, which needs a token with CanReadAsAnyParty.
+   * Parties whose view parseTransaction and parseMessages read when the call names none.
+   * Default: the readers of the connection (CantonPlatformOptions.readAs). Without either, the
+   * transaction is read for any party, which needs a token with CanReadAsAnyParty.
    */
   readAs?: readonly string[];
 }
@@ -198,15 +202,17 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
   /**
    * Builds the client from the platform config. Canton has one chain, and its network cannot be
    * read from the participant until the synchronizer ids are known, so the config must hold
-   * exactly one Canton chain; its network and contracts are used. No ledger call is made.
+   * exactly one Canton chain; its network and contracts are used. Chains of other platforms are
+   * ignored: a Wormhole instance gives each platform the config of every chain of the network.
+   * No ledger call is made.
    */
   static async fromRpc<N extends Network>(
     connection: CantonLedgerClient,
     config: ChainsConfig<N, CantonPlatformType>,
   ): Promise<CantonWormholeCore<N, CantonChains>> {
-    const configured = Object.entries(config).filter(([, chainConfig]) => !!chainConfig) as Array<
-      [CantonChains, ChainConfig<N, CantonChains>]
-    >;
+    const configured = Object.entries(config).filter(
+      ([chain, chainConfig]) => !!chainConfig && CantonPlatform.isSupportedChain(chain as Chain),
+    ) as Array<[CantonChains, ChainConfig<N, CantonChains>]>;
     if (configured.length !== 1)
       throw new Error(
         `CantonWormholeCore.fromRpc needs exactly one configured Canton chain, found ${configured.length}`,
@@ -499,7 +505,9 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
   /**
    * Verifies a VAA on the ledger: ParseAndVerifyVAA on the CoreState, with the sender as
    * verifier. It is a transaction, so it uses synchronizer traffic; it fails when the VAA does not
-   * verify.
+   * verify. The choice changes nothing, so each call is a new request with a command id of its
+   * own (unless `options.commandId` names one): under an id derived from the content, the
+   * participant would reject a second verification of the same VAA as a duplicate command.
    */
   async *verifyMessage(
     sender: AccountAddress<C>,
@@ -508,13 +516,19 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
   ): AsyncGenerator<CantonUnsignedTransaction<N, C>> {
     const verifier = senderParty(sender);
     const encodedVaa = serialize(vaa);
-    const build = () => this.verifyEnvelope(verifier, encodedVaa, options);
+    // One id for this call: a rebuild after a stale CoreState keeps it.
+    const commandId = options.commandId ?? uniqueCommandId();
+    const build = () => this.verifyEnvelope(verifier, encodedVaa, { ...options, commandId });
     yield this.unsignedTransaction(await build(), "CantonWormholeCore.verifyMessage", build);
   }
 
   private readers(readAs: string | readonly string[] | undefined): TransactionReaders {
     const parties =
-      readAs === undefined ? this.options.readAs : typeof readAs === "string" ? [readAs] : readAs;
+      readAs === undefined
+        ? this.options.readAs ?? this.connection.readAs
+        : typeof readAs === "string"
+        ? [readAs]
+        : readAs;
     if (parties === undefined) return { anyParty: true };
     if (parties.length === 0) throw new Error("readAs is empty");
     return parties.map((party) => parseCantonPartyId(party));
@@ -546,7 +560,8 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
   /**
    * The Wormhole messages of a transaction: each PublishMessage exercise at any depth of the
    * transaction tree, on the pinned package, whose registrar is guardianGovernance. The reader
-   * (`readAs`, `options.readAs`, or any party) must be an informee of the transaction.
+   * (`readAs`, `options.readAs`, the connection's readers, or any party) must be an informee of
+   * the transaction.
    */
   async parseTransaction(
     txid: TxHash,

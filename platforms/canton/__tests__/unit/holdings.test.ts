@@ -136,13 +136,41 @@ describe("amounts and selection", () => {
     holding(5, "2.0"),
   ];
 
-  it("selects unlocked holdings of the instrument in contract id order", () => {
-    expect(selectInputHoldings(holdings, INSTRUMENT, 400n, 2)).toEqual([cid(1), cid(3)]);
-    expect(selectInputHoldings(holdings, INSTRUMENT, 100n, 2)).toEqual([cid(1)]);
+  it("selects unlocked holdings of the instrument, largest first", () => {
+    expect(selectInputHoldings(holdings, INSTRUMENT, 400n, 2)).toEqual([cid(3)]);
+    expect(selectInputHoldings(holdings, INSTRUMENT, 100n, 2)).toEqual([cid(3)]);
+    expect(selectInputHoldings(holdings, INSTRUMENT, 500n, 2)).toEqual([cid(3), cid(5)]);
+    expect(selectInputHoldings(holdings, INSTRUMENT, 700n, 2)).toEqual([cid(3), cid(5), cid(1)]);
     expect(() => selectInputHoldings(holdings, INSTRUMENT, 800n, 2)).toThrow(/cover 700 raw/);
-    expect(() => selectInputHoldings(holdings, INSTRUMENT, 600n, 2, 2)).toThrow(
-      /in 2 holdings or fewer/,
+    expect(selectInputHoldings(holdings, INSTRUMENT, 600n, 2, 2)).toEqual([cid(3), cid(5)]);
+    expect(() => selectInputHoldings(holdings, INSTRUMENT, 700n, 2, 2)).toThrow(
+      /cover 600 raw in 2 holdings or fewer/,
     );
+  });
+
+  it("orders equal amounts by contract id", () => {
+    const equal = [holding(7, "1.0"), holding(6, "1.0"), holding(8, "1.0")];
+    expect(selectInputHoldings(equal, INSTRUMENT, 200n, 2)).toEqual([cid(6), cid(7)]);
+  });
+
+  it("small holdings do not crowd a sufficient one out of the input limit", () => {
+    // 20 holdings of 0.01 with the smaller contract ids, then one of 1000.
+    const dusty = [
+      ...Array.from({ length: 20 }, (_, index) => holding(index + 1, "0.01")),
+      holding(99, "1000.0"),
+    ];
+    expect(selectInputHoldings(dusty, INSTRUMENT, 500n, 2)).toEqual([cid(99)]);
+    expect(selectInputHoldings(dusty, INSTRUMENT, 100_010n, 2)).toHaveLength(11);
+    // The 16 largest: 1000 and 15 of 0.01.
+    expect(() => selectInputHoldings(dusty, INSTRUMENT, 100_016n, 2)).toThrow(
+      /cover 100015 raw in 16 holdings or fewer/,
+    );
+  });
+
+  it("a holding with more digits than the token's decimals stops the selection only when selected", () => {
+    const withDust = [holding(1, "5.0"), holding(2, "0.001")];
+    expect(selectInputHoldings(withDust, INSTRUMENT, 500n, 2)).toEqual([cid(1)]);
+    expect(() => selectInputHoldings(withDust, INSTRUMENT, 501n, 2)).toThrow(/exceeds 2 decimals/);
   });
 
   it("sums the unlocked balance", () => {
