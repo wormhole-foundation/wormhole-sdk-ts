@@ -3,9 +3,8 @@ import type { Network } from "@wormhole-foundation/sdk-connect";
 /** Package name of the Wormhole core bridge Daml package */
 export const CORE_PACKAGE_NAME = "wormhole-core";
 
-/** Package id of wormhole-core 0.12.3, the only version on the guardians' approved list */
-export const CORE_PACKAGE_ID_0_12_3 =
-  "32abbcd2a6b5ebc2530f8e2cfc3fd1b853ed496443c6a0125fd2cea617b33371";
+/** Package id of wormhole-core 0.12.4, the only version on the guardians' approved list */
+export const CORE_PACKAGE_ID = "c927dd912428fd4f67152376d6d0ba11b3d196d8e122d94a1bfb75251aebf467";
 
 /**
  * The pinned wormhole-core package of a network. Guardians accept a publish under the current
@@ -21,7 +20,7 @@ export interface CorePackageIds {
  * deployed there; until then the caller passes them in its config.
  */
 export const corePackageIds: { readonly [N in Network]?: CorePackageIds } = {
-  Devnet: { current: CORE_PACKAGE_ID_0_12_3 },
+  Devnet: { current: CORE_PACKAGE_ID },
 };
 
 /** The pinned package ids of a network, current first. Throws if the network has none. */

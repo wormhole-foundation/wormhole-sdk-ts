@@ -1,7 +1,7 @@
 import { Wormhole, networkPlatformConfigs } from "@wormhole-foundation/sdk-connect";
 import { CantonAddress } from "../../src/address.js";
 import { CantonChain } from "../../src/chain.js";
-import { CORE_PACKAGE_ID_0_12_3, pinnedCorePackageIds } from "../../src/constants.js";
+import { CORE_PACKAGE_ID, pinnedCorePackageIds } from "../../src/constants.js";
 import { GuardianDisclosureSource, StaticDisclosureSource } from "../../src/disclosure.js";
 import { CantonLedgerClient } from "../../src/ledger.js";
 import { CantonPlatform } from "../../src/platform.js";
@@ -263,7 +263,7 @@ describe("CantonPlatform", () => {
 
 describe("pinned core package ids", () => {
   it("knows Devnet (LocalNet) only, and takes an override", () => {
-    expect(pinnedCorePackageIds("Devnet")).toEqual([CORE_PACKAGE_ID_0_12_3]);
+    expect(pinnedCorePackageIds("Devnet")).toEqual([CORE_PACKAGE_ID]);
     expect(() => pinnedCorePackageIds("Mainnet")).toThrow(/No wormhole-core package id/);
     expect(
       pinnedCorePackageIds("Mainnet", { current: "aa".repeat(32), retiring: "bb".repeat(32) }),

@@ -11,7 +11,7 @@ import type {
   DisclosureSource,
 } from "@wormhole-foundation/sdk-canton";
 import {
-  CORE_PACKAGE_ID_0_12_3,
+  CORE_PACKAGE_ID,
   CantonLedgerClient,
   CantonLocalSigner,
   CantonPlatform,
@@ -111,7 +111,7 @@ describe("construction", () => {
       () => new CantonWormholeCore("Mainnet", "Canton", ledger, { coreBridge: SANDBOX_GG }),
     ).toThrow(/No wormhole-core package id is known for Canton Mainnet/);
     const core = new CantonWormholeCore("Devnet", "Canton", ledger, { coreBridge: SANDBOX_GG });
-    expect(core.packageIds).toEqual([CORE_PACKAGE_ID_0_12_3]);
+    expect(core.packageIds).toEqual([CORE_PACKAGE_ID]);
   });
 
   it("fromRpc takes network, chain and contracts from the one configured chain", async () => {
@@ -251,9 +251,9 @@ describe("getters", () => {
 
   it("rejects a disclosed entry with an unpinned package id", async () => {
     const entry = coreState();
-    entry.templateId = entry.templateId.replace(CORE_PACKAGE_ID_0_12_3, OTHER_PACKAGE);
+    entry.templateId = entry.templateId.replace(CORE_PACKAGE_ID, OTHER_PACKAGE);
     await expect(setup({}, [entry]).core.getMessageFee()).rejects.toThrow(
-      /has package abab.*; pinned: 32abbcd2/,
+      /has package abab.*; pinned: c927dd91/,
     );
     const pinnedElsewhere = setup({}, [coreState()], {
       corePackageIds: { current: OTHER_PACKAGE },
@@ -263,7 +263,7 @@ describe("getters", () => {
 
   it("accepts the retiring package id during an upgrade window", async () => {
     const { core } = setup({}, [coreState()], {
-      corePackageIds: { current: OTHER_PACKAGE, retiring: CORE_PACKAGE_ID_0_12_3 },
+      corePackageIds: { current: OTHER_PACKAGE, retiring: CORE_PACKAGE_ID },
     });
     expect(await core.getMessageFee()).toBe(0n);
   });
@@ -355,7 +355,7 @@ describe("publishMessage", () => {
       },
     ]);
     expect(envelope.synchronizerId).toBe(SANDBOX_CORE_STATE.synchronizerId);
-    expect(envelope.packageIdSelectionPreference).toEqual([CORE_PACKAGE_ID_0_12_3]);
+    expect(envelope.packageIdSelectionPreference).toEqual([CORE_PACKAGE_ID]);
     expect(envelope.commandId).toMatch(/^wormhole-sdk-[0-9a-f]{64}$/);
     expect(tx!.description).toBe("CantonWormholeCore.publishMessage");
     expect(typeof tx!.rebuild).toBe("function");
@@ -627,7 +627,7 @@ describe("parseTransaction and parseMessages", () => {
   it("drops a publish of an unpinned package or a non-consuming exercise", async () => {
     const unpinned = update();
     const exercised = unpinned.update.Transaction.value.events[0].ExercisedEvent;
-    exercised.templateId = exercised.templateId.replace(CORE_PACKAGE_ID_0_12_3, OTHER_PACKAGE);
+    exercised.templateId = exercised.templateId.replace(CORE_PACKAGE_ID, OTHER_PACKAGE);
     await expect(
       setup(replyWith(unpinned)).core.parseTransaction(UPDATE_ID, SANDBOX_PUBLISHER),
     ).rejects.toThrow(/executes package abab.*, which is not pinned/);

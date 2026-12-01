@@ -37,7 +37,7 @@ const fixed64Field = (field: number, value: bigint) => {
   return [...tag(field, 1), ...bytes];
 };
 
-const PACKAGE_ID = "32abbcd2a6b5ebc2530f8e2cfc3fd1b853ed496443c6a0125fd2cea617b33371";
+const PACKAGE_ID = "c927dd912428fd4f67152376d6d0ba11b3d196d8e122d94a1bfb75251aebf467";
 const OTHER_PACKAGE_ID = "ef".repeat(32);
 const GG = `guardianGovernance::1220${"aa".repeat(32)}`;
 const FEE = `feeCustody::1220${"bb".repeat(32)}`;

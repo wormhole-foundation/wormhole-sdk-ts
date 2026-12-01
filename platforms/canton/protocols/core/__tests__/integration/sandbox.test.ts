@@ -3,7 +3,7 @@
 //
 //   DPM_SDK_VERSION=3.7.3 dpm sandbox --json-api-port 7575        (from an empty directory)
 //   CANTON_JSON_API_URL=http://localhost:7575 \
-//   CANTON_CORE_DAR=<wormhole>/canton/core/.daml/dist/wormhole-core-0.12.3.dar npm test
+//   CANTON_CORE_DAR=<wormhole>/canton/core/.daml/dist/wormhole-core-0.12.4.dar npm test
 //
 // Skipped unless CANTON_JSON_API_URL is set. It allocates fresh parties, creates a core
 // (CoreState, EmitterRegistry) under a fresh guardianGovernance and a rogue core under another
@@ -25,7 +25,7 @@ import { mocks } from "@wormhole-foundation/sdk-definitions/testing";
 import type { CantonCommandEnvelope, DisclosedContract } from "@wormhole-foundation/sdk-canton";
 import {
   AcsDisclosureSource,
-  CORE_PACKAGE_ID_0_12_3,
+  CORE_PACKAGE_ID,
   CantonLedgerClient,
   CantonLedgerError,
   CantonLocalSigner,
@@ -329,7 +329,7 @@ describeLedger("Canton core protocol on a ledger", () => {
     }
     const [coreState] = (await acsSource.core()).filter((entry) => entry.role === "CoreState");
     const envelope = readCreatedEventBlob(coreState!.createdEventBlob);
-    expect(envelope.templateId).toBe(`${CORE_PACKAGE_ID_0_12_3}:Wormhole.Core.State:CoreState`);
+    expect(envelope.templateId).toBe(`${CORE_PACKAGE_ID}:Wormhole.Core.State:CoreState`);
     expect(envelope.signatories).toEqual([party["fee"], party["gg"]].sort());
   });
 
@@ -552,7 +552,7 @@ describeLedger("Canton core protocol on a ledger", () => {
     it("rejects a disclosed entry whose template carries an unpinned package id", async () => {
       const entries = (await acsSource.core()).map((entry) => ({
         ...entry,
-        templateId: entry.templateId.replace(CORE_PACKAGE_ID_0_12_3, "ab".repeat(32)),
+        templateId: entry.templateId.replace(CORE_PACKAGE_ID, "ab".repeat(32)),
       }));
       const unpinned = coreFor(party["gg"]!, new StaticDisclosureSource({ core: entries }));
       await expect(unpinned.getMessageFee()).rejects.toThrow(/pinned/);
