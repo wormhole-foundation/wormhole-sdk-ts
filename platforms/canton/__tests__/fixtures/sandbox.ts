@@ -1,17 +1,17 @@
 // Responses recorded from a Canton 3.7.3 sandbox (dpm sandbox, JSON Ledger API) by the opt-in
 // integration test of the core protocol (protocols/core/__tests__/integration/sandbox.test.ts,
-// CANTON_FIXTURE_OUT), with wormhole-core 0.12.5 (package f70f3e6a). Recorded 2026-12-03. The parties are throwaway
+// CANTON_FIXTURE_OUT), with wormhole-core 0.12.6 (package 929e95ce). Recorded 2026-12-03. The parties are throwaway
 // sandbox parties; the guardian key is a test key.
 
 /** The guardianGovernance party of the recorded core */
 export const SANDBOX_GG =
-  "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652";
+  "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb";
 /** The fee recipient (feeCustody), the second CoreState signatory */
 export const SANDBOX_FEE =
-  "fee-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652";
+  "fee-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb";
 /** The publisher: owner of the recorded Emitter, not a CoreState stakeholder */
 export const SANDBOX_PUBLISHER =
-  "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652";
+  "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb";
 /** The one guardian of set 0 */
 export const SANDBOX_GUARDIAN_ADDRESS = "befa429d57cd18b7f8a4d91a2da9ab4af05d0fbe";
 
@@ -19,16 +19,16 @@ export const SANDBOX_GUARDIAN_ADDRESS = "befa429d57cd18b7f8a4d91a2da9ab4af05d0fb
 export const SANDBOX_CORE_STATE = {
   role: "CoreState",
   templateId:
-    "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16:Wormhole.Core.State:CoreState",
+    "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee:Wormhole.Core.State:CoreState",
   contractId:
-    "008e3361eabb01c9e3c0c63fee0bb6fd5e8c47d1d0577d777e5dfbeab06126911cca121220b20b0cfa36cb1352e29e971c395a1b5ec11db9556ff650a703e915f6294ef54b",
+    "00e22236c61c1068a7df3a215c4b5018a965bd46cda82e465ea2c0fbb68422c86dca121220b1973d327d94e7b103ca493eb438264b887e821d2a26c33da018b99e48918b3b",
   createdEventBlob:
-    "CgMyLjES0QgKRQCOM2HquwHJ48DGP+4Ltv1ejEfR0Fd9d35d++qwYSaRHMoSEiCyCwz6NssTUuKelxw5WhtewR25VW/2UKcD6RX2KU71SxINd29ybWhvbGUtY29yZRpkCkBmNzBmM2U2YTEyMWQ5YmYyNmZkMzAxOGEyMTFlNTQwMDUzNjcxMjkwMmZmYmNkYmE0NThkOTgxMzU3YTQxYTE2EghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaCUNvcmVTdGF0ZSK2BWqzBQpVClM6UWdnLW14N244aXNpOjoxMjIwN2E5YzAyZWI0ZjZmZmZmOWFmMjlkZjdjNzZiNzllN2IyZjlkNDE4MjViNDNjNjJiN2M0YzAzYjM4M2YzODY1MgoFCgMYlgEKBAoCGAIKWApWclQKDkVtaXR0ZXJBZGRyZXNzEkJCQDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDQKBAoCGAAKjwIKjAJiiQIKhgIKAhgAEv8BavwBCvkBCvYBWvMBCvABau0BCkEKP3I9Cg9HdWFyZGlhbkFkZHJlc3MSKkIoYmVmYTQyOWQ1N2NkMThiN2Y4YTRkOTFhMmRhOWFiNGFmMDVkMGZiZQqnAQqkAVKhAQqeAXKbAQoRR3VhcmRpYW5QdWJsaWNLZXkShQFCggEwNGQ0YTQ2Mjk5NzlmMGM5ZmEwZjBiYjU0ZWRmMzNmODdjOGM1YTFmNDJjMDM1MGEzMGQ2OGY3ZTk2NzAyM2UzNGU0OTVhOGViZjUxMDEwMzZkMGZkNjZlM2IwYThjN2M2MWI2NWZjZWVhZjQ4N2FiM2NkMWI1YjdiNTBiZWI3OTcwCgQKAhgACgQKAlIACnEKb2ptCl0KWzpZaW5zdHJ1bWVudC1teDduOGlzaTo6MTIyMDdhOWMwMmViNGY2ZmZmZjlhZjI5ZGY3Yzc2Yjc5ZTdiMmY5ZDQxODI1YjQzYzYyYjdjNGMwM2IzODNmMzg2NTIKDAoKQghUZXN0Q29pbgpWClQ6UmZlZS1teDduOGlzaTo6MTIyMDdhOWMwMmViNGY2ZmZmZjlhZjI5ZGY3Yzc2Yjc5ZTdiMmY5ZDQxODI1YjQzYzYyYjdjNGMwM2IzODNmMzg2NTIKBAoCYgAqUmZlZS1teDduOGlzaTo6MTIyMDdhOWMwMmViNGY2ZmZmZjlhZjI5ZGY3Yzc2Yjc5ZTdiMmY5ZDQxODI1YjQzYzYyYjdjNGMwM2IzODNmMzg2NTIqUWdnLW14N244aXNpOjoxMjIwN2E5YzAyZWI0ZjZmZmZmOWFmMjlkZjdjNzZiNzllN2IyZjlkNDE4MjViNDNjNjJiN2M0YzAzYjM4M2YzODY1MjmOE7J7u2EGAEIqCiYKJAgBEiDNv7N20CDhsiQBjkSP8VhkV5WQrYeH2NNOfSv9tUaIZhAe",
+    "CgMyLjES0QgKRQDiIjbGHBBop986IVxLUBipZb1GzaguRl6iwPu2hCLIbcoSEiCxlz0yfZTnsQPKST60OCZLiH6CHSomwz2gGLmeSJGLOxINd29ybWhvbGUtY29yZRpkCkA5MjllOTVjZWJkM2RkNzFjM2M0NjNkOTg4NmY5NTJlMWJkMjU2ZTk5ZWNjMDQ1YzA1ZDQzZTAyODRkYzQwZWVlEghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaCUNvcmVTdGF0ZSK2BWqzBQpVClM6UWdnLW14ODI2d3I2OjoxMjIwY2JhN2JkZThkOTdhYWQwMjZiNmUxY2NiNDA0NGJhNWNhODZiOGM0ZjAzNWM4YWUwOGIwMTZhOGM1ZDAyNzBmYgoFCgMYlgEKBAoCGAIKWApWclQKDkVtaXR0ZXJBZGRyZXNzEkJCQDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDQKBAoCGAAKjwIKjAJiiQIKhgIKAhgAEv8BavwBCvkBCvYBWvMBCvABau0BCkEKP3I9Cg9HdWFyZGlhbkFkZHJlc3MSKkIoYmVmYTQyOWQ1N2NkMThiN2Y4YTRkOTFhMmRhOWFiNGFmMDVkMGZiZQqnAQqkAVKhAQqeAXKbAQoRR3VhcmRpYW5QdWJsaWNLZXkShQFCggEwNGQ0YTQ2Mjk5NzlmMGM5ZmEwZjBiYjU0ZWRmMzNmODdjOGM1YTFmNDJjMDM1MGEzMGQ2OGY3ZTk2NzAyM2UzNGU0OTVhOGViZjUxMDEwMzZkMGZkNjZlM2IwYThjN2M2MWI2NWZjZWVhZjQ4N2FiM2NkMWI1YjdiNTBiZWI3OTcwCgQKAhgACgQKAlIACnEKb2ptCl0KWzpZaW5zdHJ1bWVudC1teDgyNndyNjo6MTIyMGNiYTdiZGU4ZDk3YWFkMDI2YjZlMWNjYjQwNDRiYTVjYTg2YjhjNGYwMzVjOGFlMDhiMDE2YThjNWQwMjcwZmIKDAoKQghUZXN0Q29pbgpWClQ6UmZlZS1teDgyNndyNjo6MTIyMGNiYTdiZGU4ZDk3YWFkMDI2YjZlMWNjYjQwNDRiYTVjYTg2YjhjNGYwMzVjOGFlMDhiMDE2YThjNWQwMjcwZmIKBAoCYgAqUmZlZS1teDgyNndyNjo6MTIyMGNiYTdiZGU4ZDk3YWFkMDI2YjZlMWNjYjQwNDRiYTVjYTg2YjhjNGYwMzVjOGFlMDhiMDE2YThjNWQwMjcwZmIqUWdnLW14ODI2d3I2OjoxMjIwY2JhN2JkZThkOTdhYWQwMjZiNmUxY2NiNDA0NGJhNWNhODZiOGM0ZjAzNWM4YWUwOGIwMTZhOGM1ZDAyNzBmYjkHEd5UwWEGAEIqCiYKJAgBEiC3p0rmx+cqT1REDzkIAcgGcCGNJlewVwu3tOf8T5//nRAe",
   synchronizerId:
-    "synchronizer-1::1220295b11fc9d9543067f15cbb9e6394f24c64a7e0dc9055a95fd3aa82220c7f0de",
+    "synchronizer-1::1220762efc44e55d0e6ce4b3a9ec5564e4be010a3cd364f0369ca7badeea5f7ed8fd",
   payload: {
     guardianGovernance:
-      "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+      "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
     chainId: "75",
     governanceChainId: "1",
     governanceContract: {
@@ -60,11 +60,11 @@ export const SANDBOX_CORE_STATE = {
     messageFeeGovernanceTimestampSeconds: null,
     feeInstrument: {
       admin:
-        "instrument-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+        "instrument-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
       id: "TestCoin",
     },
     feeRecipient:
-      "fee-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+      "fee-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
     consumedGovernance: [],
   },
 } as const;
@@ -73,18 +73,18 @@ export const SANDBOX_CORE_STATE = {
 export const SANDBOX_EMITTER_REGISTRY = {
   role: "EmitterRegistry",
   templateId:
-    "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16:Wormhole.Core.State:EmitterRegistry",
+    "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee:Wormhole.Core.State:EmitterRegistry",
   contractId:
-    "00d27797c13d9e56417b0a71c8b8abd65b329204f08b30944e3e980f3cb54df4bfca121220fd479a3d92b0627675306e2ccf4021d9f2721af3dee7b1acc8ad354d5a033358",
+    "00ae558e67f0ac9caa8fac0b2651c487d6eda16bf119b41edef7b348410c239d55ca1212209c0b70a3fb3bd0fa16806630e6f47b5bada740dbe8178c6c8a2e4201335031ae",
   createdEventBlob:
-    "CgMyLjESkgQKRQDSd5fBPZ5WQXsKcci4q9ZbMpIE8IswlE4+mA88tU30v8oSEiD9R5o9krBidnUwbizPQCHZ8nIa897nsazIrTVNWgMzWBINd29ybWhvbGUtY29yZRpqCkBmNzBmM2U2YTEyMWQ5YmYyNmZkMzAxOGEyMTFlNTQwMDUzNjcxMjkwMmZmYmNkYmE0NThkOTgxMzU3YTQxYTE2EghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaD0VtaXR0ZXJSZWdpc3RyeSLFAWrCAQpVClM6UWdnLW14N244aXNpOjoxMjIwN2E5YzAyZWI0ZjZmZmZmOWFmMjlkZjdjNzZiNzllN2IyZjlkNDE4MjViNDNjNjJiN2M0YzAzYjM4M2YzODY1MgpdCls6WWluc3RydW1lbnQtbXg3bjhpc2k6OjEyMjA3YTljMDJlYjRmNmZmZmY5YWYyOWRmN2M3NmI3OWU3YjJmOWQ0MTgyNWI0M2M2MmI3YzRjMDNiMzgzZjM4NjUyCgQKAhgCCgQKAhgAKlFnZy1teDduOGlzaTo6MTIyMDdhOWMwMmViNGY2ZmZmZjlhZjI5ZGY3Yzc2Yjc5ZTdiMmY5ZDQxODI1YjQzYzYyYjdjNGMwM2IzODNmMzg2NTI5p0PHe7thBgBCKgomCiQIARIgG4zDh1iR3wofW07i5Iuku5rh0XkYv++nLOOjJmQeju8QHg==",
+    "CgMyLjESkgQKRQCuVY5n8Kycqo+sCyZRxIfW7aFr8Rm0Ht73s0hBDCOdVcoSEiCcC3Cj+zvQ+haAZjDm9HtbradA2+gXjGyKLkIBM1AxrhINd29ybWhvbGUtY29yZRpqCkA5MjllOTVjZWJkM2RkNzFjM2M0NjNkOTg4NmY5NTJlMWJkMjU2ZTk5ZWNjMDQ1YzA1ZDQzZTAyODRkYzQwZWVlEghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaD0VtaXR0ZXJSZWdpc3RyeSLFAWrCAQpVClM6UWdnLW14ODI2d3I2OjoxMjIwY2JhN2JkZThkOTdhYWQwMjZiNmUxY2NiNDA0NGJhNWNhODZiOGM0ZjAzNWM4YWUwOGIwMTZhOGM1ZDAyNzBmYgpdCls6WWluc3RydW1lbnQtbXg4MjZ3cjY6OjEyMjBjYmE3YmRlOGQ5N2FhZDAyNmI2ZTFjY2I0MDQ0YmE1Y2E4NmI4YzRmMDM1YzhhZTA4YjAxNmE4YzVkMDI3MGZiCgQKAhgCCgQKAhgAKlFnZy1teDgyNndyNjo6MTIyMGNiYTdiZGU4ZDk3YWFkMDI2YjZlMWNjYjQwNDRiYTVjYTg2YjhjNGYwMzVjOGFlMDhiMDE2YThjNWQwMjcwZmI5cdbtVMFhBgBCKgomCiQIARIgoGnktMYQk/EI10cpV1UfIXNvo4PssGUrRRxcwinrW7YQHg==",
   synchronizerId:
-    "synchronizer-1::1220295b11fc9d9543067f15cbb9e6394f24c64a7e0dc9055a95fd3aa82220c7f0de",
+    "synchronizer-1::1220762efc44e55d0e6ce4b3a9ec5564e4be010a3cd364f0369ca7badeea5f7ed8fd",
   payload: {
     guardianGovernance:
-      "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+      "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
     onboardingFeeAdmin:
-      "instrument-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+      "instrument-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
     registrationFee: "1",
     nextId: "0",
   },
@@ -97,48 +97,48 @@ export const SANDBOX_EMITTER_ACTIVE_CONTRACTS = [
     contractEntry: {
       JsActiveContract: {
         createdEvent: {
-          offset: 51,
-          nodeId: 7,
+          offset: 53,
+          nodeId: 10,
           contractId:
-            "00d63f698f05985e8e79e89d4691c8cd2d0f4c409c0a4dc25ef9f756432c81cb01ca121220883df38ffb6eaa9b70c611739134a525a2919bc8c2c96fb5fffa4aa0ac91a986",
+            "00f2204777382b4b0eb972abf9cdff923bdbda303a0a0f3b1255281e1c6ef71483ca121220af546e8fa30d0b210cd685ce6d92166cc83a15c2ce639345ca2eabd4a70f0b49",
           templateId:
-            "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16:Wormhole.Core.State:Emitter",
+            "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee:Wormhole.Core.State:Emitter",
           contractKey: null,
           contractKeyHash: "",
           createArgument: {
             guardianGovernance:
-              "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+              "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
             owner:
-              "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+              "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
             emitterId: "0",
             emitterAddress: {
               tag: "EmitterAddress",
-              value: "c098a717709130a8cbe16129d712586b8ba92f450005031b6d7e149e71bb8ebc",
+              value: "f1ef21722fd046f8fe7bd2431af322437fd7e1398c78e9207f499f8ce6120f7d",
             },
             sequence: "0",
           },
           createdEventBlob: "",
           interfaceViews: [],
           witnessParties: [
-            "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+            "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
           ],
           signatories: [
-            "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
-            "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+            "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
+            "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
           ],
           observers: [],
-          createdAt: "2026-12-03T14:22:06.269743Z",
+          createdAt: "2026-12-03T21:20:44.102963Z",
           packageName: "wormhole-core",
           representativePackageId:
-            "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16",
+            "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee",
           acsDelta: true,
         },
         synchronizerId:
-          "synchronizer-1::1220295b11fc9d9543067f15cbb9e6394f24c64a7e0dc9055a95fd3aa82220c7f0de",
+          "synchronizer-1::1220762efc44e55d0e6ce4b3a9ec5564e4be010a3cd364f0369ca7badeea5f7ed8fd",
         reassignmentCounter: 0,
       },
     },
-    streamContinuationToken: "CgIIFhIEt08MwA==",
+    streamContinuationToken: "CgIIGBIEvS4qeg==",
   },
 ];
 
@@ -147,19 +147,19 @@ export const SANDBOX_PUBLISH_UPDATE = {
   update: {
     Transaction: {
       value: {
-        updateId: "122047a047def464a8829a83af0b0311e3aa3763f8ed262bb429ecc566bc13ee8566",
-        commandId: "wormhole-sdk-4fb0e6e56c93a5539bac613a2d4d3eaf0f3cb69b1931da96d517d46cf1b49f3e",
+        updateId: "1220dea91564717ddd85d8a8982b9607cd2f9b948e2b24f3c83809ffa541d12bffa9",
+        commandId: "wormhole-sdk-7fcde871051556824582e49d0d8777a032587c4c4536076662f45176840c49db",
         workflowId: "",
-        effectiveAt: "2026-12-03T14:22:06.779080Z",
+        effectiveAt: "2026-12-03T21:20:44.713358Z",
         events: [
           {
             ExercisedEvent: {
-              offset: 54,
+              offset: 56,
               nodeId: 0,
               contractId:
-                "00d63f698f05985e8e79e89d4691c8cd2d0f4c409c0a4dc25ef9f756432c81cb01ca121220883df38ffb6eaa9b70c611739134a525a2919bc8c2c96fb5fffa4aa0ac91a986",
+                "00f2204777382b4b0eb972abf9cdff923bdbda303a0a0f3b1255281e1c6ef71483ca121220af546e8fa30d0b210cd685ce6d92166cc83a15c2ce639345ca2eabd4a70f0b49",
               templateId:
-                "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16:Wormhole.Core.State:Emitter",
+                "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee:Wormhole.Core.State:Emitter",
               interfaceId: null,
               choice: "PublishMessage",
               choiceArgument: {
@@ -170,25 +170,25 @@ export const SANDBOX_PUBLISH_UPDATE = {
                 },
                 consistencyLevel: "1",
                 coreStateCid:
-                  "008e3361eabb01c9e3c0c63fee0bb6fd5e8c47d1d0577d777e5dfbeab06126911cca121220b20b0cfa36cb1352e29e971c395a1b5ec11db9556ff650a703e915f6294ef54b",
+                  "00e22236c61c1068a7df3a215c4b5018a965bd46cda82e465ea2c0fbb68422c86dca121220b1973d327d94e7b103ca493eb438264b887e821d2a26c33da018b99e48918b3b",
                 payer:
-                  "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                  "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               },
               actingParties: [
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               consuming: true,
               witnessParties: [
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               lastDescendantNodeId: 3,
               exerciseResult: {
-                _1: "007679e37935ba8b432231cacfbb4d243b2659e26f3b027152cb2398e1179290e8ca1212209a4b8e8d0ffeb3c30855578159ba7f106a421c1ec6fab79b2a5f8a63e12cecb5",
+                _1: "00504b17d6840db51b479998ced96b1a1bc702816894c3cc9e230c78ff410544b9ca121220310ac69e7706ef9083c9472e732722ec6f5315701ccab869f34c096935cacc12",
                 _2: {
                   registrar:
-                    "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                    "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
                   owner:
-                    "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                    "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
                   emitterId: "0",
                   sequence: "0",
                   nonce: "7",
@@ -206,28 +206,28 @@ export const SANDBOX_PUBLISH_UPDATE = {
           },
           {
             ExercisedEvent: {
-              offset: 54,
+              offset: 56,
               nodeId: 1,
               contractId:
-                "008e3361eabb01c9e3c0c63fee0bb6fd5e8c47d1d0577d777e5dfbeab06126911cca121220b20b0cfa36cb1352e29e971c395a1b5ec11db9556ff650a703e915f6294ef54b",
+                "00e22236c61c1068a7df3a215c4b5018a965bd46cda82e465ea2c0fbb68422c86dca121220b1973d327d94e7b103ca493eb438264b887e821d2a26c33da018b99e48918b3b",
               templateId:
-                "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16:Wormhole.Core.State:CoreState",
+                "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee:Wormhole.Core.State:CoreState",
               interfaceId: null,
               choice: "GetGuardianGovernance",
               choiceArgument: {
                 reader:
-                  "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                  "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               },
               actingParties: [
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               consuming: false,
               witnessParties: [
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               lastDescendantNodeId: 1,
               exerciseResult:
-                "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               packageName: "wormhole-core",
               implementedInterfaces: [],
               acsDelta: false,
@@ -235,28 +235,28 @@ export const SANDBOX_PUBLISH_UPDATE = {
           },
           {
             ExercisedEvent: {
-              offset: 54,
+              offset: 56,
               nodeId: 2,
               contractId:
-                "008e3361eabb01c9e3c0c63fee0bb6fd5e8c47d1d0577d777e5dfbeab06126911cca121220b20b0cfa36cb1352e29e971c395a1b5ec11db9556ff650a703e915f6294ef54b",
+                "00e22236c61c1068a7df3a215c4b5018a965bd46cda82e465ea2c0fbb68422c86dca121220b1973d327d94e7b103ca493eb438264b887e821d2a26c33da018b99e48918b3b",
               templateId:
-                "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16:Wormhole.Core.State:CoreState",
+                "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee:Wormhole.Core.State:CoreState",
               interfaceId: null,
               choice: "ChargeMessageFee",
               choiceArgument: {
                 payer:
-                  "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                  "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               },
               actingParties: [
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               consuming: false,
               witnessParties: [
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               lastDescendantNodeId: 2,
               exerciseResult:
-                "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               packageName: "wormhole-core",
               implementedInterfaces: [],
               acsDelta: false,
@@ -264,52 +264,52 @@ export const SANDBOX_PUBLISH_UPDATE = {
           },
           {
             CreatedEvent: {
-              offset: 54,
+              offset: 56,
               nodeId: 3,
               contractId:
-                "007679e37935ba8b432231cacfbb4d243b2659e26f3b027152cb2398e1179290e8ca1212209a4b8e8d0ffeb3c30855578159ba7f106a421c1ec6fab79b2a5f8a63e12cecb5",
+                "00504b17d6840db51b479998ced96b1a1bc702816894c3cc9e230c78ff410544b9ca121220310ac69e7706ef9083c9472e732722ec6f5315701ccab869f34c096935cacc12",
               templateId:
-                "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16:Wormhole.Core.State:Emitter",
+                "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee:Wormhole.Core.State:Emitter",
               contractKey: null,
               contractKeyHash: "",
               createArgument: {
                 guardianGovernance:
-                  "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                  "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
                 owner:
-                  "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                  "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
                 emitterId: "0",
                 emitterAddress: {
                   tag: "EmitterAddress",
-                  value: "c098a717709130a8cbe16129d712586b8ba92f450005031b6d7e149e71bb8ebc",
+                  value: "f1ef21722fd046f8fe7bd2431af322437fd7e1398c78e9207f499f8ce6120f7d",
                 },
                 sequence: "1",
               },
               createdEventBlob: "",
               interfaceViews: [],
               witnessParties: [
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               signatories: [
-                "gg-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
-                "publisher-mx7n8isi::12207a9c02eb4f6ffff9af29df7c76b79e7b2f9d41825b43c62b7c4c03b383f38652",
+                "gg-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
+                "publisher-mx826wr6::1220cba7bde8d97aad026b6e1ccb4044ba5ca86b8c4f035c8ae08b016a8c5d0270fb",
               ],
               observers: [],
-              createdAt: "2026-12-03T14:22:06.779080Z",
+              createdAt: "2026-12-03T21:20:44.713358Z",
               packageName: "wormhole-core",
               representativePackageId:
-                "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16",
+                "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee",
               acsDelta: true,
             },
           },
         ],
-        offset: 54,
+        offset: 56,
         synchronizerId:
-          "synchronizer-1::1220295b11fc9d9543067f15cbb9e6394f24c64a7e0dc9055a95fd3aa82220c7f0de",
+          "synchronizer-1::1220762efc44e55d0e6ce4b3a9ec5564e4be010a3cd364f0369ca7badeea5f7ed8fd",
         traceContext: {
-          traceparent: "00-c2e45d7254c4cba05121cd316432be5b-bb50e65ca04be164-03",
+          traceparent: "00-c6cced9619249836d68cacca8133277f-a13b8d5d15702066-03",
           tracestate: null,
         },
-        recordTime: "2026-12-03T14:22:06.798448Z",
+        recordTime: "2026-12-03T21:20:44.728658Z",
         externalTransactionHash: null,
         paidTrafficCost: 0,
         transactionHash: null,

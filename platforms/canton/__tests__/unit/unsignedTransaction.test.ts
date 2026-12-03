@@ -13,7 +13,7 @@ const OTHER = `other::1220${"cd".repeat(32)}`;
 const SYNCHRONIZER = "global-domain::1220aa";
 const CORE_STATE_ID = `00${"11".repeat(32)}`;
 const EMITTER_ID = `00${"22".repeat(32)}`;
-const PACKAGE_ID = "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16";
+const PACKAGE_ID = "929e95cebd3dd71c3c463d9886f952e1bd256e99ecc045c05d43e0284dc40eee";
 
 function publishCommand(payload = "cafe"): CantonCommand {
   return {
