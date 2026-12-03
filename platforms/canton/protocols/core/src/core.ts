@@ -22,6 +22,7 @@ import type {
   CantonPlatformType,
   CorePackageIds,
   DisclosedContract,
+  DisclosedContractRef,
   DisclosureSource,
   JsTransaction,
   LfType,
@@ -46,12 +47,18 @@ import {
   templateModuleAndEntity,
   uniqueCommandId,
 } from "@wormhole-foundation/sdk-canton";
-import type { CoreStateView, EmitterRegistryView, EmitterView } from "./coreContracts.js";
+import type {
+  CantonFeeAllocation,
+  CoreStateView,
+  EmitterRegistryView,
+  EmitterView,
+} from "./coreContracts.js";
 import {
   CORE_CHOICES,
   CORE_STATE_LAYOUT,
   CORE_TEMPLATE_REFERENCES,
   EMITTER_REGISTRY_LAYOUT,
+  checkFeeAllocationIsWellFormed,
   decodeCoreState,
   decodeEmitter,
   decodeEmitterRegistry,
@@ -112,9 +119,9 @@ function senderParty(sender: AccountAddress<CantonChains> | string): string {
   return new CantonAddress(sender as AnyCantonAddress).toParty();
 }
 
-function feeError(what: string, fee: bigint): Error {
+function messageFeeError(fee: bigint): Error {
   return new Error(
-    `The ${what} is ${fee} (10^-10 units of the fee instrument); this client supports only a zero fee until milestone M5`,
+    `The message fee is ${fee} (10^-10 units of the fee instrument); this client supports only a zero fee until milestone M5`,
   );
 }
 
@@ -371,17 +378,18 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
     );
   }
 
+  /** An envelope on the synchronizer of the first disclosed contract */
   private envelope(
     command: CantonCommand,
     sender: string,
-    disclosed: DisclosedContract,
+    disclosed: readonly [DisclosedContract, ...DisclosedContractRef[]],
     options: CantonCommandOptions,
   ): CantonCommandEnvelope {
     return buildCommandEnvelope({
       command,
       actAs: [sender],
-      disclosedContracts: [disclosed],
-      synchronizerId: disclosed.synchronizerId,
+      disclosedContracts: disclosed,
+      synchronizerId: disclosed[0].synchronizerId,
       packageIdSelectionPreference: [this.packageIds[0]!],
       ...(options.commandId !== undefined ? { commandId: options.commandId } : {}),
     });
@@ -404,32 +412,59 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
 
   private async registerEmitterEnvelope(
     requester: string,
+    feeAllocation: CantonFeeAllocation,
     options: CantonCommandOptions,
   ): Promise<CantonCommandEnvelope> {
-    const { contract, registry } = await this.emitterRegistry();
-    if (registry.registrationFee !== 0n)
-      throw feeError("registration fee", registry.registrationFee);
+    const [{ contract: registryContract }, { contract: coreStateContract }] = await Promise.all([
+      this.emitterRegistry(),
+      this.coreState(),
+    ]);
+    const synchronizerId = registryContract.synchronizerId;
+    if (coreStateContract.synchronizerId !== synchronizerId)
+      throw new Error(
+        `The CoreState is on synchronizer ${coreStateContract.synchronizerId}, the EmitterRegistry on ${synchronizerId}`,
+      );
+    const feeContracts = feeAllocation.disclosedContracts ?? [];
+    for (const feeContract of feeContracts)
+      if (feeContract.synchronizerId !== synchronizerId)
+        throw new Error(
+          `Fee contract ${feeContract.contractId} is on synchronizer ${feeContract.synchronizerId}, the EmitterRegistry on ${synchronizerId}`,
+        );
     const command: CantonCommand = {
       ExerciseCommand: {
         templateId: CORE_TEMPLATE_REFERENCES.EmitterRegistry,
-        contractId: contract.contractId,
+        contractId: registryContract.contractId,
         choice: CORE_CHOICES.RegisterEmitter,
-        choiceArgument: registerEmitterArgument(requester, this.guardianGovernance),
+        choiceArgument: registerEmitterArgument({
+          requester,
+          guardianGovernance: this.guardianGovernance,
+          coreStateContractId: coreStateContract.contractId,
+          feeAllocation,
+        }),
       },
     };
-    return this.envelope(command, requester, contract, options);
+    return this.envelope(
+      command,
+      requester,
+      [registryContract, coreStateContract, ...feeContracts],
+      options,
+    );
   }
 
   /**
    * Registers a new Emitter for the sender (Canton only). The registry allocates its id; read it
-   * afterwards with getEmitters. Fails when the registration fee is above zero.
+   * afterwards with getEmitters. The sender pays the registration fee (at least 1 unit) with
+   * `feeAllocation`; read the fee with emitterRegistry. A failed submission leaves the allocation
+   * unspent; a rebuild reuses it.
    */
   async *registerEmitter(
     sender: AccountAddress<C> | string,
+    feeAllocation: CantonFeeAllocation,
     options: CantonCommandOptions = {},
   ): AsyncGenerator<CantonUnsignedTransaction<N, C>> {
     const requester = senderParty(sender);
-    const build = () => this.registerEmitterEnvelope(requester, options);
+    checkFeeAllocationIsWellFormed(feeAllocation);
+    const build = () => this.registerEmitterEnvelope(requester, feeAllocation, options);
     yield this.unsignedTransaction(await build(), "CantonWormholeCore.registerEmitter", build);
   }
 
@@ -444,7 +479,7 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
       this.coreState(),
       this.getEmitters(owner),
     ]);
-    if (state.messageFee !== 0n) throw feeError("message fee", state.messageFee);
+    if (state.messageFee !== 0n) throw messageFeeError(state.messageFee);
     const emitter = selectEmitter(emitters, owner, options.emitterId);
     if (emitter.synchronizerId !== contract.synchronizerId)
       throw new Error(
@@ -464,7 +499,7 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
         }),
       },
     };
-    return this.envelope(command, owner, contract, options);
+    return this.envelope(command, owner, [contract], options);
   }
 
   /**
@@ -499,7 +534,7 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
         choiceArgument: parseAndVerifyVaaArgument(verifier, encodedVaa),
       },
     };
-    return this.envelope(command, verifier, contract, options);
+    return this.envelope(command, verifier, [contract], options);
   }
 
   /**

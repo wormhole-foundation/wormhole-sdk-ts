@@ -3,8 +3,11 @@
 //
 //   DPM_SDK_VERSION=3.7.3 dpm sandbox --json-api-port 7575        (from an empty directory)
 //   CANTON_JSON_API_URL=http://localhost:7575 \
-//   CANTON_CORE_DAR=<wormhole>/canton/core/.daml/dist/wormhole-core-0.12.4.dar npm test
+//   CANTON_CORE_DAR=<wormhole>/canton/core/.daml/dist/wormhole-core-0.12.5.dar \
+//   CANTON_TEST_DAR=<wormhole>/canton/test/.daml/dist/wormhole-core-test-0.1.0.dar npm test
 //
+// The test DAR supplies Test.MockToken:MockAllocation, the CIP-0056 allocation that pays the
+// registration fee (minimumRegistrationFee, 1 unit of 10^-10).
 // Skipped unless CANTON_JSON_API_URL is set. It allocates fresh parties, creates a core
 // (CoreState, EmitterRegistry) under a fresh guardianGovernance and a rogue core under another
 // party, then runs register, publish, parse and verify through the SDK with a publisher that is
@@ -37,16 +40,24 @@ import {
   staticTokenProvider,
   transactionFormatFor,
 } from "@wormhole-foundation/sdk-canton";
+import type { CantonFeeAllocation } from "../../src/index.js";
 import { CORE_STATE_LAYOUT, CantonWormholeCore } from "../../src/index.js";
 
 jest.setTimeout(180_000);
 
 const LEDGER_URL = process.env["CANTON_JSON_API_URL"];
 const CORE_DAR = process.env["CANTON_CORE_DAR"];
+const TEST_DAR = process.env["CANTON_TEST_DAR"];
 const TOKEN = process.env["CANTON_TOKEN"];
 const USER_ID = process.env["CANTON_USER_ID"] ?? "wormhole-sdk-test";
 const FIXTURE_OUT = process.env["CANTON_FIXTURE_OUT"];
 const describeLedger = LEDGER_URL ? describe : describe.skip;
+
+/** EmitterRegistry.registrationFee of the test cores, in 10^-10 units: minimumRegistrationFee */
+const REGISTRATION_FEE_UNITS = "1";
+/** The registration fee as a Daml Decimal */
+const REGISTRATION_FEE_DECIMAL = "0.0000000001";
+const MOCK_ALLOCATION_TEMPLATE = "#wormhole-core-test:Test.MockToken:MockAllocation";
 
 // A test guardian key; never a real guardian.
 const GUARDIAN_PRIVATE_KEY = "cfb12303a19cde580bb4dd771639b0d26bc68353645571a8cff516ab2ee113a0";
@@ -234,6 +245,7 @@ describeLedger("Canton core protocol on a ledger", () => {
               ],
             ],
             messageFee: "0",
+            messageFeeGovernanceTimestampSeconds: null,
             feeInstrument: { admin: instrumentAdmin, id: "TestCoin" },
             feeRecipient: fee,
             consumedGovernance: [],
@@ -251,13 +263,66 @@ describeLedger("Canton core protocol on a ledger", () => {
           createArguments: {
             guardianGovernance: gg,
             onboardingFeeAdmin: instrumentAdmin,
-            registrationFee: "0",
+            registrationFee: REGISTRATION_FEE_UNITS,
             nextId: "0",
           },
         },
       },
       `${label}-emitter-registry`,
     );
+  }
+
+  let allocationCount = 0;
+
+  /**
+   * A MockAllocation from the payer to the fee recipient, co-signed by the instrument admin, as
+   * the instrument registry would create it. Each registration spends one.
+   */
+  async function feeAllocationFor(
+    payer: string,
+    feeRecipient: string,
+    amount = REGISTRATION_FEE_DECIMAL,
+  ): Promise<CantonFeeAllocation> {
+    const now = new Date().toISOString();
+    const emptyMetadata = { values: {} };
+    const transaction = await submitSetup(
+      [payer, party["instrument"]!],
+      {
+        CreateCommand: {
+          templateId: MOCK_ALLOCATION_TEMPLATE,
+          createArguments: {
+            admin: party["instrument"],
+            allocation: {
+              settlement: {
+                executor: payer,
+                settlementRef: { id: "wormhole-fee", cid: null },
+                requestedAt: now,
+                allocateBefore: now,
+                settleBefore: now,
+                meta: emptyMetadata,
+              },
+              transferLegId: "fee",
+              transferLeg: {
+                sender: payer,
+                receiver: feeRecipient,
+                amount,
+                instrumentId: { admin: party["instrument"], id: "TestCoin" },
+                meta: emptyMetadata,
+              },
+            },
+          },
+        },
+      },
+      `allocation-${allocationCount++}`,
+    );
+    const created = transaction.events
+      .map((event) => (event as { CreatedEvent?: { contractId: string } }).CreatedEvent)
+      .filter((event) => event !== undefined);
+    if (created.length !== 1) throw new Error(`expected one MockAllocation, got ${created.length}`);
+    return {
+      allocationContractId: created[0]!.contractId,
+      extraArgs: { context: { values: {} }, meta: emptyMetadata },
+    };
   }
 
   function coreFor(gg: string, source: AcsDisclosureSource | StaticDisclosureSource) {
@@ -273,16 +338,17 @@ describeLedger("Canton core protocol on a ledger", () => {
   }
 
   beforeAll(async () => {
-    if (CORE_DAR) {
+    for (const dar of [CORE_DAR, TEST_DAR]) {
+      if (!dar) continue;
       const upload = await fetch(new URL("v2/packages", `${LEDGER_URL}/`).href, {
         method: "POST",
         headers: {
           "Content-Type": "application/octet-stream",
           ...(TOKEN ? { Authorization: `Bearer ${TOKEN}` } : {}),
         },
-        body: fs.readFileSync(CORE_DAR),
+        body: fs.readFileSync(dar),
       });
-      if (upload.status !== 200) throw new Error(`DAR upload: HTTP ${upload.status}`);
+      if (upload.status !== 200) throw new Error(`DAR upload ${dar}: HTTP ${upload.status}`);
     }
     const synchronizers = await ledger.connectedSynchronizers();
     recorded["connectedSynchronizers"] = synchronizers;
@@ -341,8 +407,27 @@ describeLedger("Canton core protocol on a ledger", () => {
 
   let firstEmitterId: bigint;
 
+  it("refuses a registration whose fee allocation pays below the registration fee", async () => {
+    const underpaid = await feeAllocationFor(party["publisher"]!, party["fee"]!, "0.0");
+    let outcome: unknown = "accepted";
+    try {
+      await publisherSigner.signAndSend(
+        await collect(core.registerEmitter(party["publisher"]!, underpaid)),
+      );
+    } catch (err) {
+      outcome = rejection(err);
+    }
+    recorded["registerUnderpaid"] = outcome;
+    expect(JSON.stringify(outcome)).toMatch(/fee allocation amount below the fee/);
+  });
+
   it("registers an emitter for a publisher that is not a CoreState stakeholder", async () => {
-    const txs = await collect(core.registerEmitter(party["publisher"]!));
+    const txs = await collect(
+      core.registerEmitter(
+        party["publisher"]!,
+        await feeAllocationFor(party["publisher"]!, party["fee"]!),
+      ),
+    );
     const [updateId] = await publisherSigner.signAndSend(txs);
     expect(updateId).toMatch(/^1220[0-9a-f]{64}$/);
     const emitters = await core.getEmitters(party["publisher"]!);
@@ -508,7 +593,14 @@ describeLedger("Canton core protocol on a ledger", () => {
   });
 
   it("selects among several emitters only with an explicit emitter id", async () => {
-    await publisherSigner.signAndSend(await collect(core.registerEmitter(party["publisher"]!)));
+    await publisherSigner.signAndSend(
+      await collect(
+        core.registerEmitter(
+          party["publisher"]!,
+          await feeAllocationFor(party["publisher"]!, party["fee"]!),
+        ),
+      ),
+    );
     const emitters = await core.getEmitters(party["publisher"]!);
     expect(emitters).toHaveLength(2);
     await expect(collect(core.publishMessage(party["publisher"]!, "x", 0, 0))).rejects.toThrow(
@@ -541,9 +633,14 @@ describeLedger("Canton core protocol on a ledger", () => {
       await expect(collect(fooled.publishMessage(party["publisher"]!, "x", 0, 0))).rejects.toThrow(
         /is not signed by/,
       );
-      await expect(collect(fooled.registerEmitter(party["publisher"]!))).rejects.toThrow(
-        /is not signed by/,
-      );
+      await expect(
+        collect(
+          fooled.registerEmitter(
+            party["publisher"]!,
+            await feeAllocationFor(party["publisher"]!, party["roguefee"]!),
+          ),
+        ),
+      ).rejects.toThrow(/is not signed by/);
       await expect(collect(fooled.verifyMessage(party["verifier"]!, publishedVaa))).rejects.toThrow(
         /is not signed by/,
       );
@@ -564,7 +661,12 @@ describeLedger("Canton core protocol on a ledger", () => {
         new StaticDisclosureSource({ core: rogueEntries }),
       );
       await publisherSigner.signAndSend(
-        await collect(rogueCore.registerEmitter(party["publisher"]!)),
+        await collect(
+          rogueCore.registerEmitter(
+            party["publisher"]!,
+            await feeAllocationFor(party["publisher"]!, party["roguefee"]!),
+          ),
+        ),
       );
       const [updateId] = await publisherSigner.signAndSend(
         await collect(rogueCore.publishMessage(party["publisher"]!, "rogue", 0, 0)),

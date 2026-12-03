@@ -18,6 +18,7 @@ import {
   StaticDisclosureSource,
   emitterAddress,
 } from "@wormhole-foundation/sdk-canton";
+import type { CantonFeeAllocation } from "../../src/coreContracts.js";
 import type { CantonWormholeCoreOptions } from "../../src/core.js";
 import { CantonWormholeCore } from "../../src/core.js";
 // Registers the protocol, for the test that goes through a Wormhole instance.
@@ -42,6 +43,22 @@ const clone = <T>(value: T): any => JSON.parse(JSON.stringify(value));
 const coreState = (): DisclosedContract => clone(SANDBOX_CORE_STATE);
 const emitterRegistry = (): DisclosedContract => clone(SANDBOX_EMITTER_REGISTRY);
 const withoutPayload = ({ payload: _payload, ...entry }: DisclosedContract) => entry;
+const REGISTRY_CONTEXT_CONTRACT = {
+  templateId: `${"cd".repeat(32)}:Registry.Rules:Rules`,
+  contractId: `00${"a2".repeat(32)}`,
+  createdEventBlob: "AAAA",
+  synchronizerId: SANDBOX_CORE_STATE.synchronizerId,
+};
+const FEE_ALLOCATION: CantonFeeAllocation = {
+  allocationContractId: `00${"a1".repeat(32)}`,
+  extraArgs: {
+    context: {
+      values: { rules: { tag: "AV_ContractId", value: REGISTRY_CONTEXT_CONTRACT.contractId } },
+    },
+    meta: { values: {} },
+  },
+  disclosedContracts: [REGISTRY_CONTEXT_CONTRACT],
+};
 
 /** An ACS entry of an Emitter of the publisher, derived from the recorded one */
 function emitterEntry(
@@ -253,7 +270,7 @@ describe("getters", () => {
     const entry = coreState();
     entry.templateId = entry.templateId.replace(CORE_PACKAGE_ID, OTHER_PACKAGE);
     await expect(setup({}, [entry]).core.getMessageFee()).rejects.toThrow(
-      /has package abab.*; pinned: c927dd91/,
+      /has package abab.*; pinned: f70f3e6a/,
     );
     const pinnedElsewhere = setup({}, [coreState()], {
       corePackageIds: { current: OTHER_PACKAGE },
@@ -443,9 +460,9 @@ describe("publishMessage", () => {
 });
 
 describe("registerEmitter", () => {
-  it("exercises RegisterEmitter with the EmitterRegistry disclosed", async () => {
+  it("exercises RegisterEmitter with the CoreState, the registry and the fee contracts disclosed", async () => {
     const { core } = setup({}, [coreState(), withoutPayload(emitterRegistry())]);
-    const [tx] = await collect(core.registerEmitter(SANDBOX_PUBLISHER));
+    const [tx] = await collect(core.registerEmitter(SANDBOX_PUBLISHER, FEE_ALLOCATION));
     expect(exerciseOf(tx!)).toEqual({
       templateId: "#wormhole-core:Wormhole.Core.State:EmitterRegistry",
       contractId: SANDBOX_EMITTER_REGISTRY.contractId,
@@ -453,29 +470,79 @@ describe("registerEmitter", () => {
       choiceArgument: {
         requester: SANDBOX_PUBLISHER,
         payer: SANDBOX_PUBLISHER,
-        coreStateCid: null,
-        feeAllocation: null,
+        coreStateCid: SANDBOX_CORE_STATE.contractId,
+        feeAllocation: {
+          _1: FEE_ALLOCATION.allocationContractId,
+          _2: FEE_ALLOCATION.extraArgs,
+        },
         expectedGuardianGovernance: SANDBOX_GG,
       },
     });
+    expect(tx!.transaction.actAs).toEqual([SANDBOX_PUBLISHER]);
     expect(tx!.transaction.disclosedContracts.map((entry) => entry.contractId)).toEqual([
       SANDBOX_EMITTER_REGISTRY.contractId,
+      SANDBOX_CORE_STATE.contractId,
+      REGISTRY_CONTEXT_CONTRACT.contractId,
+    ]);
+    expect(tx!.transaction.synchronizerId).toBe(SANDBOX_EMITTER_REGISTRY.synchronizerId);
+  });
+
+  it("takes a fee allocation without registry contracts to disclose", async () => {
+    const { disclosedContracts: _disclosed, ...allocation } = FEE_ALLOCATION;
+    const [tx] = await collect(setup().core.registerEmitter(SANDBOX_PUBLISHER, allocation));
+    expect(tx!.transaction.disclosedContracts.map((entry) => entry.contractId)).toEqual([
+      SANDBOX_EMITTER_REGISTRY.contractId,
+      SANDBOX_CORE_STATE.contractId,
     ]);
   });
 
-  it("refuses a registration fee above zero and a rogue registry", async () => {
-    const entry = emitterRegistry();
-    (entry.payload as any).registrationFee = "1";
-    await expect(
-      collect(setup({}, [coreState(), entry]).core.registerEmitter(SANDBOX_PUBLISHER)),
-    ).rejects.toThrow(/The registration fee is 1/);
+  it("refuses a rogue registry", async () => {
     await expect(
       collect(
         setup({}, [coreState(), emitterRegistry()], { coreBridge: ROGUE }).core.registerEmitter(
           SANDBOX_PUBLISHER,
+          FEE_ALLOCATION,
         ),
       ),
-    ).rejects.toThrow(/EmitterRegistry .* is not signed by rogue::/);
+    ).rejects.toThrow(/is not signed by rogue::/);
+  });
+
+  it("refuses contracts on another synchronizer than the EmitterRegistry", async () => {
+    const movedCoreState = coreState();
+    movedCoreState.synchronizerId = "other::1220aa";
+    await expect(
+      collect(
+        setup({}, [movedCoreState, emitterRegistry()]).core.registerEmitter(
+          SANDBOX_PUBLISHER,
+          FEE_ALLOCATION,
+        ),
+      ),
+    ).rejects.toThrow(
+      /The CoreState is on synchronizer other::1220aa, the EmitterRegistry on synchronizer-1::/,
+    );
+    await expect(
+      collect(
+        setup().core.registerEmitter(SANDBOX_PUBLISHER, {
+          ...FEE_ALLOCATION,
+          disclosedContracts: [{ ...REGISTRY_CONTEXT_CONTRACT, synchronizerId: "other::1220aa" }],
+        }),
+      ),
+    ).rejects.toThrow(
+      /Fee contract 00a2a2.* is on synchronizer other::1220aa, the EmitterRegistry on synchronizer-1::/,
+    );
+  });
+
+  it("refuses a malformed fee allocation before any read", async () => {
+    const { core, requests } = setup();
+    await expect(
+      collect(
+        core.registerEmitter(SANDBOX_PUBLISHER, {
+          ...FEE_ALLOCATION,
+          extraArgs: { context: { values: {} } } as any,
+        }),
+      ),
+    ).rejects.toThrow(/ExtraArgs: expected the fields context, meta; got context/);
+    expect(requests).toHaveLength(0);
   });
 });
 

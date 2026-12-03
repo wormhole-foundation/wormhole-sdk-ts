@@ -14,7 +14,7 @@ const PARTY = `publisher::1220${"ab".repeat(32)}`;
 const OTHER = `other::1220${"cd".repeat(32)}`;
 const SYNCHRONIZER = "global-domain::1220aa";
 const SUBMIT = "/v2/commands/submit-and-wait-for-transaction";
-const PACKAGE_ID = "c927dd912428fd4f67152376d6d0ba11b3d196d8e122d94a1bfb75251aebf467";
+const PACKAGE_ID = "f70f3e6a121d9bf26fd3018a211e5400536712902ffbcdba458d981357a41a16";
 
 function envelopeFor(
   coreStateNumber: number,

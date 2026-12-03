@@ -11,6 +11,8 @@ import {
   decodeEmitter,
   decodeEmitterRegistry,
   decodePublishMessageResult,
+  claimReplayRootArgument,
+  feeAllocationArgument,
   parseAndVerifyVaaArgument,
   publishMessageArgument,
   registerEmitterArgument,
@@ -27,6 +29,14 @@ import {
 } from "../../../../__tests__/fixtures/sandbox.js";
 
 const blobArgument = (blob: string) => readCreatedEventBlob(blob).createArgument;
+const FEE_ALLOCATION = {
+  allocationContractId: `00${"a1".repeat(32)}`,
+  extraArgs: { context: { values: {} }, meta: { values: {} } },
+};
+const ENCODED_FEE_ALLOCATION = {
+  _1: FEE_ALLOCATION.allocationContractId,
+  _2: FEE_ALLOCATION.extraArgs,
+};
 const clone = <T>(value: T): any => JSON.parse(JSON.stringify(value));
 
 describe("record layouts against recorded blobs", () => {
@@ -55,6 +65,18 @@ describe("record layouts against recorded blobs", () => {
     });
   });
 
+  it("decodes the message fee governance timestamp when SetMessageFee has run", () => {
+    const payload = clone(SANDBOX_CORE_STATE.payload);
+    payload.messageFeeGovernanceTimestampSeconds = "4294967295";
+    expect(decodeCoreState(payload).messageFeeGovernanceTimestampSeconds).toBe(4294967295);
+    payload.messageFeeGovernanceTimestampSeconds = "4294967296";
+    expect(() => decodeCoreState(payload)).toThrow(
+      /messageFeeGovernanceTimestampSeconds: expected 0 to 4294967295/,
+    );
+    payload.messageFeeGovernanceTimestampSeconds = "-1";
+    expect(() => decodeCoreState(payload)).toThrow(/messageFeeGovernanceTimestampSeconds/);
+  });
+
   it("reads the EmitterRegistry blob as its payload", () => {
     const fromBlob = createArgumentToJson(
       blobArgument(SANDBOX_EMITTER_REGISTRY.createdEventBlob),
@@ -63,9 +85,21 @@ describe("record layouts against recorded blobs", () => {
     expect(fromBlob).toEqual(SANDBOX_EMITTER_REGISTRY.payload);
     expect(decodeEmitterRegistry(fromBlob)).toEqual({
       guardianGovernance: SANDBOX_GG,
-      registrationFee: 0n,
+      registrationFee: 1n,
       nextId: 0n,
     });
+  });
+
+  it("rejects a registration fee outside minimumRegistrationFee .. maxOnboardingFee", () => {
+    const payload = clone(SANDBOX_EMITTER_REGISTRY.payload);
+    payload.registrationFee = "0";
+    expect(() => decodeEmitterRegistry(payload)).toThrow(
+      /registrationFee: expected 1 to 10000000000000000, got 0/,
+    );
+    payload.registrationFee = "10000000000000001";
+    expect(() => decodeEmitterRegistry(payload)).toThrow(/registrationFee: expected 1 to/);
+    payload.registrationFee = "10000000000000000";
+    expect(decodeEmitterRegistry(payload).registrationFee).toBe(10000000000000000n);
   });
 
   // A layout that disagrees with the Daml source must fail, never shift fields.
@@ -73,8 +107,8 @@ describe("record layouts against recorded blobs", () => {
   const variants: Array<[string, LfType, RegExp]> = [
     [
       "a layout that lacks the last stored field",
-      lfType.record("CoreState", fields.slice(0, 9)),
-      /CoreState has 9 fields, found 10/,
+      lfType.record("CoreState", fields.slice(0, 10)),
+      /CoreState has 10 fields, found 11/,
     ],
     [
       "a layout with two fields swapped",
@@ -87,8 +121,16 @@ describe("record layouts against recorded blobs", () => {
       /CoreState.governanceChainId: expected an Int, found variant/,
     ],
     [
+      "the wormhole-core 0.12.4 layout, without messageFeeGovernanceTimestampSeconds",
+      lfType.record(
+        "CoreState",
+        fields.filter(([name]) => name !== "messageFeeGovernanceTimestampSeconds"),
+      ),
+      /CoreState.feeInstrument: expected a InstrumentId record, found optional/,
+    ],
+    [
       "a layout with a mandatory field the blob does not have",
-      lfType.record("CoreState", [...fields.slice(0, 10), ["required", lfType.int64]]),
+      lfType.record("CoreState", [...fields.slice(0, 11), ["required", lfType.int64]]),
       /field required is missing and only trailing Optional fields may be omitted/,
     ],
   ];
@@ -215,14 +257,129 @@ describe("choice arguments", () => {
     );
   });
 
-  it("builds RegisterEmitter with the expected guardianGovernance", () => {
-    expect(registerEmitterArgument(SANDBOX_PUBLISHER, SANDBOX_GG)).toEqual({
+  it("builds RegisterEmitter with the CoreState and a fee allocation", () => {
+    expect(
+      registerEmitterArgument({
+        requester: SANDBOX_PUBLISHER,
+        guardianGovernance: SANDBOX_GG,
+        coreStateContractId: coreStateCid,
+        feeAllocation: FEE_ALLOCATION,
+      }),
+    ).toEqual({
       requester: SANDBOX_PUBLISHER,
       payer: SANDBOX_PUBLISHER,
-      coreStateCid: null,
-      feeAllocation: null,
+      coreStateCid,
+      feeAllocation: ENCODED_FEE_ALLOCATION,
       expectedGuardianGovernance: SANDBOX_GG,
     });
+  });
+
+  it("encodes a fee allocation as the (ContractId Allocation, ExtraArgs) tuple", () => {
+    expect(feeAllocationArgument(FEE_ALLOCATION)).toEqual(ENCODED_FEE_ALLOCATION);
+    const context = {
+      values: { "amulet-rules": { tag: "AV_ContractId", value: `00${"a2".repeat(32)}` } },
+    };
+    expect(
+      feeAllocationArgument({
+        ...FEE_ALLOCATION,
+        extraArgs: { context, meta: { values: { note: "x" } } },
+      })._2,
+    ).toEqual({ context, meta: { values: { note: "x" } } });
+  });
+
+  const malformedFeeAllocations: Array<[string, unknown, RegExp]> = [
+    [
+      "a contract id that is not one",
+      { ...FEE_ALLOCATION, allocationContractId: "allocation" },
+      /ContractId: "allocation" is not a contract id/,
+    ],
+    [
+      "extraArgs that are not an object",
+      { ...FEE_ALLOCATION, extraArgs: [] },
+      /ExtraArgs: expected an object/,
+    ],
+    [
+      "extraArgs without a context",
+      { ...FEE_ALLOCATION, extraArgs: { meta: { values: {} } } },
+      /ExtraArgs: expected the fields context, meta; got meta/,
+    ],
+    [
+      "a context without values",
+      { ...FEE_ALLOCATION, extraArgs: { context: {}, meta: { values: {} } } },
+      /ExtraArgs.context: expected the fields values; got $/,
+    ],
+    [
+      "context values that are not an object",
+      { ...FEE_ALLOCATION, extraArgs: { context: { values: [] }, meta: { values: {} } } },
+      /ExtraArgs.context.values: expected an object/,
+    ],
+    [
+      "metadata values that are not text",
+      { ...FEE_ALLOCATION, extraArgs: { context: { values: {} }, meta: { values: { key: 1 } } } },
+      /ExtraArgs.meta.values.key: expected a string/,
+    ],
+    [
+      "extra fields in ExtraArgs",
+      { ...FEE_ALLOCATION, extraArgs: { ...FEE_ALLOCATION.extraArgs, extra: {} } },
+      /ExtraArgs: expected the fields context, meta; got context, meta, extra/,
+    ],
+  ];
+  it.each(malformedFeeAllocations)("rejects a fee allocation with %s", (_name, input, pattern) => {
+    expect(() => feeAllocationArgument(input as any)).toThrow(pattern);
+    expect(() =>
+      registerEmitterArgument({
+        requester: SANDBOX_PUBLISHER,
+        guardianGovernance: SANDBOX_GG,
+        coreStateContractId: coreStateCid,
+        feeAllocation: input as any,
+      }),
+    ).toThrow(pattern);
+  });
+
+  it("builds ClaimReplayRoot with the CoreState, a fee allocation and the claimed-roots node", () => {
+    const claimedRootsNodeContractId = `00${"c1".repeat(32)}`;
+    expect(
+      claimReplayRootArgument({
+        consumer: SANDBOX_PUBLISHER,
+        namespace: "ntt:inbound",
+        payer: SANDBOX_FEE,
+        guardianGovernance: SANDBOX_GG,
+        coreStateContractId: coreStateCid,
+        feeAllocation: FEE_ALLOCATION,
+        claimedRootsNodeContractId,
+      }),
+    ).toEqual({
+      consumer: SANDBOX_PUBLISHER,
+      namespace: "ntt:inbound",
+      payer: SANDBOX_FEE,
+      coreStateCid,
+      feeAllocation: ENCODED_FEE_ALLOCATION,
+      expectedGuardianGovernance: SANDBOX_GG,
+      claimedRootsNodeCid: claimedRootsNodeContractId,
+    });
+  });
+
+  it("rejects a replay namespace the core rejects", () => {
+    const input = {
+      consumer: SANDBOX_PUBLISHER,
+      payer: SANDBOX_PUBLISHER,
+      guardianGovernance: SANDBOX_GG,
+      coreStateContractId: coreStateCid,
+      feeAllocation: FEE_ALLOCATION,
+      claimedRootsNodeContractId: `00${"c1".repeat(32)}`,
+    };
+    expect(() => claimReplayRootArgument({ ...input, namespace: "" })).toThrow(
+      /namespace must be 1 to 128 characters, got 0/,
+    );
+    expect(() => claimReplayRootArgument({ ...input, namespace: "n".repeat(129) })).toThrow(
+      /namespace must be 1 to 128 characters, got 129/,
+    );
+    expect(
+      (claimReplayRootArgument({ ...input, namespace: "\u{1F600}".repeat(128) }) as any).namespace,
+    ).toBe("\u{1F600}".repeat(128));
+    expect(() =>
+      claimReplayRootArgument({ ...input, namespace: "wormhole-core:replay-roots" }),
+    ).toThrow(/namespace wormhole-core:replay-roots is reserved for the core/);
   });
 
   it("builds ParseAndVerifyVAA and rejects bytes too short for a VAA", () => {

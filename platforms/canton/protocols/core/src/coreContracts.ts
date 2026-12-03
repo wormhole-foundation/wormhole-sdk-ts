@@ -1,7 +1,7 @@
-// Daml-facing definitions of the Wormhole core package (wormhole-core 0.12.4, module
+// Daml-facing definitions of the Wormhole core package (wormhole-core 0.12.5, module
 // Wormhole.Core.State): record layouts, payload decoders and choice arguments. Everything that
 // depends on the Daml source of the core lives here, so a new core version changes this file.
-import type { DamlJson, LfType } from "@wormhole-foundation/sdk-canton";
+import type { DamlJson, DisclosedContractRef, LfType } from "@wormhole-foundation/sdk-canton";
 import {
   CORE_PACKAGE_NAME,
   CORE_TEMPLATES,
@@ -29,6 +29,7 @@ export const CORE_TEMPLATE_REFERENCES = {
 export const CORE_CHOICES = {
   PublishMessage: "PublishMessage",
   RegisterEmitter: "RegisterEmitter",
+  ClaimReplayRoot: "ClaimReplayRoot",
   ParseAndVerifyVAA: "ParseAndVerifyVAA",
 } as const;
 
@@ -39,6 +40,16 @@ const MAX_STORED_GUARDIAN_SETS = 4;
 const MAX_EMITTER_ID = 9007199254740991n;
 const MAX_NONCE = 4294967295n;
 const MAX_CONSISTENCY_LEVEL = 255n;
+const MAX_VAA_TIMESTAMP_SECONDS = 4294967295n;
+/** maxOnboardingFee: ceiling of the registration and claim fees, in 10^-10 units */
+const MAX_ONBOARDING_FEE = 10000000000000000n;
+/** minimumRegistrationFee, in 10^-10 units */
+const MIN_REGISTRATION_FEE = 1n;
+// Bounds of the replay namespace (Replay.daml), in characters (code points).
+const REPLAY_NAMESPACE_MIN_LENGTH = 1;
+const REPLAY_NAMESPACE_MAX_LENGTH = 128;
+/** claimedRootsNamespace: reserved for the core's own claimed-roots tree */
+const CLAIMED_ROOTS_NAMESPACE = "wormhole-core:replay-roots";
 
 // ---------------------------------------------------------------------------------------------
 // Record layouts, in the field order of the Daml source.
@@ -67,7 +78,7 @@ const INSTRUMENT_ID: LfType = lfType.record("InstrumentId", [
   ["id", lfType.text],
 ]);
 
-/** Wormhole.Core.State.CoreState (wormhole-core 0.12.4) */
+/** Wormhole.Core.State.CoreState (wormhole-core 0.12.5) */
 export const CORE_STATE_LAYOUT: LfType = lfType.record("CoreState", [
   ["guardianGovernance", lfType.party],
   ["chainId", lfType.int64],
@@ -76,13 +87,14 @@ export const CORE_STATE_LAYOUT: LfType = lfType.record("CoreState", [
   ["guardianSetIndex", lfType.int64],
   ["guardianSets", lfType.map(lfType.int64, GUARDIAN_SET)],
   ["messageFee", lfType.int64],
+  ["messageFeeGovernanceTimestampSeconds", lfType.optional(lfType.int64)],
   ["feeInstrument", INSTRUMENT_ID],
   ["feeRecipient", lfType.party],
   ["consumedGovernance", lfType.map(lfType.bytes("VaaDigest"), lfType.int64)],
   ["evictedGovernanceMaxTimestampSeconds", lfType.optional(lfType.int64)],
 ]);
 
-/** Wormhole.Core.State.EmitterRegistry (wormhole-core 0.12.4) */
+/** Wormhole.Core.State.EmitterRegistry (wormhole-core 0.12.5) */
 export const EMITTER_REGISTRY_LAYOUT: LfType = lfType.record("EmitterRegistry", [
   ["guardianGovernance", lfType.party],
   ["onboardingFeeAdmin", lfType.party],
@@ -133,6 +145,8 @@ export interface CoreStateView {
   guardianSets: Map<number, GuardianSetView>;
   /** Per-publish fee, in 10^-10 units of the fee instrument */
   messageFee: bigint;
+  /** VAA timestamp of the last applied SetMessageFee; absent before the first */
+  messageFeeGovernanceTimestampSeconds?: number;
   feeRecipient: string;
 }
 
@@ -172,12 +186,27 @@ export function decodeCoreState(json: unknown): CoreStateView {
   );
   if (!guardianSets.has(guardianSetIndex))
     throw new Error(`CoreState: the current guardian set ${guardianSetIndex} is not stored`);
+  const messageFeeGovernanceTimestampSeconds = decodeOptional(
+    state["messageFeeGovernanceTimestampSeconds"],
+    (json) =>
+      Number(
+        intInRange(
+          json,
+          "CoreState.messageFeeGovernanceTimestampSeconds",
+          0n,
+          MAX_VAA_TIMESTAMP_SECONDS,
+        ),
+      ),
+  );
   return {
     guardianGovernance: decodeParty(state["guardianGovernance"]),
     chainId: intInRange(state["chainId"], "CoreState.chainId", 0n, 65535n),
     guardianSetIndex,
     guardianSets,
     messageFee: intInRange(state["messageFee"], "CoreState.messageFee", 0n, 2n ** 63n - 1n),
+    ...(messageFeeGovernanceTimestampSeconds !== undefined
+      ? { messageFeeGovernanceTimestampSeconds }
+      : {}),
     feeRecipient: decodeParty(state["feeRecipient"]),
   };
 }
@@ -198,8 +227,8 @@ export function decodeEmitterRegistry(json: unknown): EmitterRegistryView {
     registrationFee: intInRange(
       registry["registrationFee"],
       "EmitterRegistry.registrationFee",
-      0n,
-      2n ** 63n - 1n,
+      MIN_REGISTRATION_FEE,
+      MAX_ONBOARDING_FEE,
     ),
     nextId: intInRange(registry["nextId"], "EmitterRegistry.nextId", 0n, MAX_EMITTER_ID + 1n),
   };
@@ -267,8 +296,68 @@ export function decodePublishMessageResult(json: unknown): WormholeMessageView {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Choice arguments. Fees above zero are not supported yet, so each fee allocation is None.
+// Choice arguments. PublishMessage supports a zero message fee only (fee allocation None);
+// RegisterEmitter and ClaimReplayRoot always charge a fee and take a fee allocation.
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * A CIP-0056 allocation that pays a core fee. Its transfer leg goes from the payer to the
+ * CoreState feeRecipient, in the fee instrument, for at least the fee; the payer is also the
+ * settlement executor, and the instrument admin signs it (Fees.daml chargeFee).
+ */
+export interface CantonFeeAllocation {
+  /** ContractId of the Allocation */
+  allocationContractId: string;
+  /**
+   * Splice.Api.Token.MetadataV1.ExtraArgs for Allocation_ExecuteTransfer, in JSON Ledger API form:
+   * the choice context from the instrument registry, and metadata.
+   */
+  extraArgs: DamlJson;
+  /** Contracts that the registry's choice context needs disclosed */
+  disclosedContracts?: readonly DisclosedContractRef[];
+}
+
+function checkHasExactlyTheFields(
+  json: Record<string, unknown>,
+  expected: readonly string[],
+  what: string,
+): void {
+  const actual = Object.keys(json);
+  if (actual.length !== expected.length || !expected.every((field) => field in json))
+    throw new Error(
+      `${what}: expected the fields ${expected.join(", ")}; got ${actual.join(", ")}`,
+    );
+}
+
+/** Checks the shape of ExtraArgs: { context: { values: {..} }, meta: { values: {text: text} } } */
+function checkExtraArgsShape(extraArgs: unknown): void {
+  const args = objectOf(extraArgs, "ExtraArgs");
+  checkHasExactlyTheFields(args, ["context", "meta"], "ExtraArgs");
+  const context = objectOf(args["context"], "ExtraArgs.context");
+  checkHasExactlyTheFields(context, ["values"], "ExtraArgs.context");
+  objectOf(context["values"], "ExtraArgs.context.values");
+  const meta = objectOf(args["meta"], "ExtraArgs.meta");
+  checkHasExactlyTheFields(meta, ["values"], "ExtraArgs.meta");
+  const metaValues = objectOf(meta["values"], "ExtraArgs.meta.values");
+  for (const [key, value] of Object.entries(metaValues))
+    if (typeof value !== "string")
+      throw new Error(`ExtraArgs.meta.values.${key}: expected a string, got ${describe(value)}`);
+}
+
+/** Throws unless the allocation contract id is one and ExtraArgs has the Daml shape */
+export function checkFeeAllocationIsWellFormed(feeAllocation: CantonFeeAllocation): void {
+  encodeContractId(feeAllocation.allocationContractId);
+  checkExtraArgsShape(feeAllocation.extraArgs);
+}
+
+/** The fee allocation argument: the tuple (ContractId Allocation, ExtraArgs) */
+export function feeAllocationArgument(feeAllocation: CantonFeeAllocation): {
+  _1: string;
+  _2: DamlJson;
+} {
+  checkFeeAllocationIsWellFormed(feeAllocation);
+  return { _1: feeAllocation.allocationContractId, _2: feeAllocation.extraArgs };
+}
 
 export interface PublishMessageInput {
   owner: string;
@@ -301,15 +390,59 @@ export function publishMessageArgument(input: PublishMessageInput): DamlJson {
   };
 }
 
-/** EmitterRegistry.RegisterEmitter at fee 0: the requester is the payer, no CoreState needed */
-export function registerEmitterArgument(requester: string, guardianGovernance: string): DamlJson {
-  const party = encodeParty(requester);
+export interface RegisterEmitterInput {
+  /** Requester and payer of the registration fee */
+  requester: string;
+  guardianGovernance: string;
+  coreStateContractId: string;
+  feeAllocation: CantonFeeAllocation;
+}
+
+/** EmitterRegistry.RegisterEmitter: the requester pays the registration fee */
+export function registerEmitterArgument(input: RegisterEmitterInput): DamlJson {
+  const requester = encodeParty(input.requester);
   return {
-    requester: party,
-    payer: party,
-    coreStateCid: null,
-    feeAllocation: null,
-    expectedGuardianGovernance: encodeParty(guardianGovernance),
+    requester,
+    payer: requester,
+    coreStateCid: encodeContractId(input.coreStateContractId),
+    feeAllocation: feeAllocationArgument(input.feeAllocation),
+    expectedGuardianGovernance: encodeParty(input.guardianGovernance),
+  };
+}
+
+export interface ClaimReplayRootInput {
+  consumer: string;
+  /** Opaque sub-scope of the consumer; 1 to 128 characters */
+  namespace: string;
+  /** Funds the claim fee; the consumer for a direct claim */
+  payer: string;
+  guardianGovernance: string;
+  coreStateContractId: string;
+  feeAllocation: CantonFeeAllocation;
+  /** The claimed-roots ReplayNode that covers claimedRootDigest of (consumer, namespace) */
+  claimedRootsNodeContractId: string;
+}
+
+/** ReplayRootRegistry.ClaimReplayRoot: the payer pays the claim fee */
+export function claimReplayRootArgument(input: ClaimReplayRootInput): DamlJson {
+  const namespaceLength = [...input.namespace].length;
+  if (
+    namespaceLength < REPLAY_NAMESPACE_MIN_LENGTH ||
+    namespaceLength > REPLAY_NAMESPACE_MAX_LENGTH
+  )
+    throw new Error(
+      `A replay namespace must be ${REPLAY_NAMESPACE_MIN_LENGTH} to ${REPLAY_NAMESPACE_MAX_LENGTH} characters, got ${namespaceLength}`,
+    );
+  if (input.namespace === CLAIMED_ROOTS_NAMESPACE)
+    throw new Error(`The replay namespace ${CLAIMED_ROOTS_NAMESPACE} is reserved for the core`);
+  return {
+    consumer: encodeParty(input.consumer),
+    namespace: input.namespace,
+    payer: encodeParty(input.payer),
+    coreStateCid: encodeContractId(input.coreStateContractId),
+    feeAllocation: feeAllocationArgument(input.feeAllocation),
+    expectedGuardianGovernance: encodeParty(input.guardianGovernance),
+    claimedRootsNodeCid: encodeContractId(input.claimedRootsNodeContractId),
   };
 }
 
