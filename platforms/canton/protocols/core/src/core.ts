@@ -125,6 +125,29 @@ function messageFeeError(fee: bigint): Error {
   );
 }
 
+/**
+ * The disclosed contracts with each contract id once, in first-seen order. Throws when one
+ * contract id comes with two different disclosures.
+ */
+export function disclosedContractsWithoutDuplicates(
+  disclosed: readonly DisclosedContractRef[],
+): DisclosedContractRef[] {
+  const firstByContractId = new Map<string, DisclosedContractRef>();
+  for (const contract of disclosed) {
+    const first = firstByContractId.get(contract.contractId);
+    if (!first) {
+      firstByContractId.set(contract.contractId, contract);
+      continue;
+    }
+    for (const field of ["templateId", "createdEventBlob", "synchronizerId"] as const)
+      if (first[field] !== contract[field])
+        throw new Error(
+          `Contract ${contract.contractId} is disclosed twice with different ${field}`,
+        );
+  }
+  return [...firstByContractId.values()];
+}
+
 /** Picks the sender's emitter: the only one, or the one with the requested id */
 export function selectEmitter(
   emitters: readonly CantonEmitter[],
@@ -378,7 +401,7 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
     );
   }
 
-  /** An envelope on the synchronizer of the first disclosed contract */
+  /** An envelope on the synchronizer of the first disclosed contract, each contract disclosed once */
   private envelope(
     command: CantonCommand,
     sender: string,
@@ -388,7 +411,7 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
     return buildCommandEnvelope({
       command,
       actAs: [sender],
-      disclosedContracts: disclosed,
+      disclosedContracts: disclosedContractsWithoutDuplicates(disclosed),
       synchronizerId: disclosed[0].synchronizerId,
       packageIdSelectionPreference: [this.packageIds[0]!],
       ...(options.commandId !== undefined ? { commandId: options.commandId } : {}),
@@ -455,7 +478,10 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
    * Registers a new Emitter for the sender (Canton only). The registry allocates its id; read it
    * afterwards with getEmitters. The sender pays the registration fee (at least 1 unit) with
    * `feeAllocation`; read the fee with emitterRegistry. A failed submission leaves the allocation
-   * unspent; a rebuild reuses it.
+   * unspent; a rebuild reuses it. The sender must not be guardianGovernance.
+   *
+   * The SDK cannot check the synchronizer of the Allocation contract: it is not disclosed. It must
+   * be on the synchronizer of the EmitterRegistry, else the submission fails.
    */
   async *registerEmitter(
     sender: AccountAddress<C> | string,
@@ -463,6 +489,10 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
     options: CantonCommandOptions = {},
   ): AsyncGenerator<CantonUnsignedTransaction<N, C>> {
     const requester = senderParty(sender);
+    if (requester === this.guardianGovernance)
+      throw new Error(
+        `The requester ${requester} is the guardianGovernance party; guardianGovernance cannot register an Emitter through this client`,
+      );
     checkFeeAllocationIsWellFormed(feeAllocation);
     const build = () => this.registerEmitterEnvelope(requester, feeAllocation, options);
     yield this.unsignedTransaction(await build(), "CantonWormholeCore.registerEmitter", build);

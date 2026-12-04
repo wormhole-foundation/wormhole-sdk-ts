@@ -19,6 +19,7 @@ import {
   emitterAddress,
 } from "@wormhole-foundation/sdk-canton";
 import type { CantonFeeAllocation } from "../../src/coreContracts.js";
+import { ExtraArgs } from "../../src/coreContracts.js";
 import type { CantonWormholeCoreOptions } from "../../src/core.js";
 import { CantonWormholeCore } from "../../src/core.js";
 // Registers the protocol, for the test that goes through a Wormhole instance.
@@ -51,12 +52,12 @@ const REGISTRY_CONTEXT_CONTRACT = {
 };
 const FEE_ALLOCATION: CantonFeeAllocation = {
   allocationContractId: `00${"a1".repeat(32)}`,
-  extraArgs: {
+  extraArgs: new ExtraArgs({
     context: {
       values: { rules: { tag: "AV_ContractId", value: REGISTRY_CONTEXT_CONTRACT.contractId } },
     },
     meta: { values: {} },
-  },
+  }),
   disclosedContracts: [REGISTRY_CONTEXT_CONTRACT],
 };
 
@@ -473,7 +474,7 @@ describe("registerEmitter", () => {
         coreStateCid: SANDBOX_CORE_STATE.contractId,
         feeAllocation: {
           _1: FEE_ALLOCATION.allocationContractId,
-          _2: FEE_ALLOCATION.extraArgs,
+          _2: FEE_ALLOCATION.extraArgs.toJson(),
         },
         expectedGuardianGovernance: SANDBOX_GG,
       },
@@ -541,9 +542,75 @@ describe("registerEmitter", () => {
           extraArgs: { context: { values: {} } } as any,
         }),
       ),
-    ).rejects.toThrow(/ExtraArgs: expected the fields context, meta; got context/);
+    ).rejects.toThrow(/extraArgs must be an ExtraArgs/);
     expect(requests).toHaveLength(0);
   });
+
+  it("refuses guardianGovernance as the requester before any read", async () => {
+    let disclosureReads = 0;
+    const countingSource: DisclosureSource = {
+      core: async () => {
+        disclosureReads += 1;
+        return [coreState(), emitterRegistry()];
+      },
+    };
+    const { core, requests } = setup({}, [], { disclosureSource: countingSource });
+    await expect(collect(core.registerEmitter(SANDBOX_GG, FEE_ALLOCATION))).rejects.toThrow(
+      /The requester .* is the guardianGovernance party; guardianGovernance cannot register an Emitter through this client/,
+    );
+    expect(disclosureReads).toBe(0);
+    expect(requests).toHaveLength(0);
+    const [tx] = await collect(core.registerEmitter(SANDBOX_PUBLISHER, FEE_ALLOCATION));
+    expect(tx!.transaction.actAs).toEqual([SANDBOX_PUBLISHER]);
+    expect(disclosureReads).toBe(2);
+  });
+
+  it("discloses a contract once when the fee allocation discloses a core contract too", async () => {
+    const [tx] = await collect(
+      setup().core.registerEmitter(SANDBOX_PUBLISHER, {
+        ...FEE_ALLOCATION,
+        disclosedContracts: [
+          REGISTRY_CONTEXT_CONTRACT,
+          withoutPayload(coreState()),
+          REGISTRY_CONTEXT_CONTRACT,
+        ],
+      }),
+    );
+    expect(tx!.transaction.disclosedContracts.map((entry) => entry.contractId)).toEqual([
+      SANDBOX_EMITTER_REGISTRY.contractId,
+      SANDBOX_CORE_STATE.contractId,
+      REGISTRY_CONTEXT_CONTRACT.contractId,
+    ]);
+  });
+
+  const conflictingDisclosures: Array<[string, Record<string, string>, RegExp]> = [
+    [
+      "another created event blob",
+      { createdEventBlob: "BBBB" },
+      /Contract 00[0-9a-f]+ is disclosed twice with different createdEventBlob/,
+    ],
+    [
+      "another template id",
+      { templateId: `${"cd".repeat(32)}:Registry.Rules:Other` },
+      /Contract 00[0-9a-f]+ is disclosed twice with different templateId/,
+    ],
+  ];
+  it.each(conflictingDisclosures)(
+    "refuses one contract id disclosed twice with %s",
+    async (_name, override, pattern) => {
+      await expect(
+        collect(
+          setup().core.registerEmitter(SANDBOX_PUBLISHER, {
+            ...FEE_ALLOCATION,
+            disclosedContracts: [
+              REGISTRY_CONTEXT_CONTRACT,
+              { ...REGISTRY_CONTEXT_CONTRACT, ...override },
+            ],
+          }),
+        ),
+      ).rejects.toThrow(pattern);
+    },
+  );
 });
 
 describe("verifyMessage", () => {

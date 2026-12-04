@@ -7,6 +7,7 @@ import {
 import {
   CORE_STATE_LAYOUT,
   EMITTER_REGISTRY_LAYOUT,
+  ExtraArgs,
   decodeCoreState,
   decodeEmitter,
   decodeEmitterRegistry,
@@ -29,13 +30,14 @@ import {
 } from "../../../../__tests__/fixtures/sandbox.js";
 
 const blobArgument = (blob: string) => readCreatedEventBlob(blob).createArgument;
+const EMPTY_EXTRA_ARGS_JSON = { context: { values: {} }, meta: { values: {} } };
 const FEE_ALLOCATION = {
   allocationContractId: `00${"a1".repeat(32)}`,
-  extraArgs: { context: { values: {} }, meta: { values: {} } },
+  extraArgs: new ExtraArgs(EMPTY_EXTRA_ARGS_JSON),
 };
 const ENCODED_FEE_ALLOCATION = {
   _1: FEE_ALLOCATION.allocationContractId,
-  _2: FEE_ALLOCATION.extraArgs,
+  _2: EMPTY_EXTRA_ARGS_JSON,
 };
 const clone = <T>(value: T): any => JSON.parse(JSON.stringify(value));
 
@@ -64,17 +66,38 @@ describe("record layouts against recorded blobs", () => {
     });
   });
 
-  it("decodes the message fee governance timestamp when SetMessageFee has run", () => {
-    const payload = clone(SANDBOX_CORE_STATE.payload);
-    payload.messageFeeGovernanceTimestampSeconds = "4294967295";
-    expect(decodeCoreState(payload).messageFeeGovernanceTimestampSeconds).toBe(4294967295);
-    payload.messageFeeGovernanceTimestampSeconds = "4294967296";
-    expect(() => decodeCoreState(payload)).toThrow(
-      /messageFeeGovernanceTimestampSeconds: expected 0 to 4294967295/,
-    );
-    payload.messageFeeGovernanceTimestampSeconds = "-1";
-    expect(() => decodeCoreState(payload)).toThrow(/messageFeeGovernanceTimestampSeconds/);
-  });
+  const governanceTimestamps: Array<[string, string | undefined, number | undefined]> = [
+    ["absent before the first SetMessageFee", undefined, undefined],
+    ["zero", "0", 0],
+    ["the maximum VAA timestamp", "4294967295", 4294967295],
+  ];
+  it.each(governanceTimestamps)(
+    "decodes a message fee governance timestamp that is %s",
+    (_name, encoded, expected) => {
+      const payload = clone(SANDBOX_CORE_STATE.payload);
+      if (encoded !== undefined) payload.messageFeeGovernanceTimestampSeconds = encoded;
+      const state = decodeCoreState(payload);
+      expect(state.messageFeeGovernanceTimestampSeconds).toBe(expected);
+      expect("messageFeeGovernanceTimestampSeconds" in state).toBe(expected !== undefined);
+    },
+  );
+
+  const malformedGovernanceTimestamps: Array<[string, string, RegExp]> = [
+    [
+      "above the maximum VAA timestamp",
+      "4294967296",
+      /messageFeeGovernanceTimestampSeconds: expected 0 to 4294967295, got 4294967296/,
+    ],
+    ["negative", "-1", /messageFeeGovernanceTimestampSeconds: expected 0 to 4294967295, got -1/],
+  ];
+  it.each(malformedGovernanceTimestamps)(
+    "rejects a message fee governance timestamp that is %s",
+    (_name, encoded, pattern) => {
+      const payload = clone(SANDBOX_CORE_STATE.payload);
+      payload.messageFeeGovernanceTimestampSeconds = encoded;
+      expect(() => decodeCoreState(payload)).toThrow(pattern);
+    },
+  );
 
   it("reads the EmitterRegistry blob as its payload", () => {
     const fromBlob = createArgumentToJson(
@@ -290,9 +313,49 @@ describe("choice arguments", () => {
     expect(
       feeAllocationArgument({
         ...FEE_ALLOCATION,
-        extraArgs: { context, meta: { values: { note: "x" } } },
+        extraArgs: new ExtraArgs({ context, meta: { values: { note: "x" } } }),
       })._2,
     ).toEqual({ context, meta: { values: { note: "x" } } });
+  });
+
+  it("keeps ExtraArgs as constructed when the caller mutates its input or output", () => {
+    const input = { context: { values: {} as Record<string, any> }, meta: { values: {} } };
+    const extraArgs = new ExtraArgs(input);
+    input.context.values["late"] = 1;
+    (extraArgs.toJson() as any).meta.values.late = 2;
+    expect(extraArgs.toJson()).toEqual(EMPTY_EXTRA_ARGS_JSON);
+  });
+
+  const malformedExtraArgs: Array<[string, unknown, RegExp]> = [
+    ["a list", [], /ExtraArgs: expected an object/],
+    [
+      "no context",
+      { meta: { values: {} } },
+      /ExtraArgs: expected the fields context, meta; got meta/,
+    ],
+    [
+      "a context without values",
+      { context: {}, meta: { values: {} } },
+      /ExtraArgs.context: expected the fields values; got $/,
+    ],
+    [
+      "context values that are not an object",
+      { context: { values: [] }, meta: { values: {} } },
+      /ExtraArgs.context.values: expected an object/,
+    ],
+    [
+      "metadata values that are not text",
+      { context: { values: {} }, meta: { values: { key: 1 } } },
+      /ExtraArgs.meta.values.key: expected a string/,
+    ],
+    [
+      "an extra field",
+      { ...EMPTY_EXTRA_ARGS_JSON, extra: {} },
+      /ExtraArgs: expected the fields context, meta; got context, meta, extra/,
+    ],
+  ];
+  it.each(malformedExtraArgs)("refuses to construct ExtraArgs from %s", (_name, json, pattern) => {
+    expect(() => new ExtraArgs(json as any)).toThrow(pattern);
   });
 
   const malformedFeeAllocations: Array<[string, unknown, RegExp]> = [
@@ -302,34 +365,9 @@ describe("choice arguments", () => {
       /ContractId: "allocation" is not a contract id/,
     ],
     [
-      "extraArgs that are not an object",
-      { ...FEE_ALLOCATION, extraArgs: [] },
-      /ExtraArgs: expected an object/,
-    ],
-    [
-      "extraArgs without a context",
-      { ...FEE_ALLOCATION, extraArgs: { meta: { values: {} } } },
-      /ExtraArgs: expected the fields context, meta; got meta/,
-    ],
-    [
-      "a context without values",
-      { ...FEE_ALLOCATION, extraArgs: { context: {}, meta: { values: {} } } },
-      /ExtraArgs.context: expected the fields values; got $/,
-    ],
-    [
-      "context values that are not an object",
-      { ...FEE_ALLOCATION, extraArgs: { context: { values: [] }, meta: { values: {} } } },
-      /ExtraArgs.context.values: expected an object/,
-    ],
-    [
-      "metadata values that are not text",
-      { ...FEE_ALLOCATION, extraArgs: { context: { values: {} }, meta: { values: { key: 1 } } } },
-      /ExtraArgs.meta.values.key: expected a string/,
-    ],
-    [
-      "extra fields in ExtraArgs",
-      { ...FEE_ALLOCATION, extraArgs: { ...FEE_ALLOCATION.extraArgs, extra: {} } },
-      /ExtraArgs: expected the fields context, meta; got context, meta, extra/,
+      "extraArgs that are plain JSON, not ExtraArgs",
+      { ...FEE_ALLOCATION, extraArgs: EMPTY_EXTRA_ARGS_JSON },
+      /extraArgs must be an ExtraArgs; construct it with new ExtraArgs/,
     ],
   ];
   it.each(malformedFeeAllocations)("rejects a fee allocation with %s", (_name, input, pattern) => {

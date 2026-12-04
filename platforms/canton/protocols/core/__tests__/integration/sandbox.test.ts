@@ -41,7 +41,7 @@ import {
   transactionFormatFor,
 } from "@wormhole-foundation/sdk-canton";
 import type { CantonFeeAllocation } from "../../src/index.js";
-import { CORE_STATE_LAYOUT, CantonWormholeCore } from "../../src/index.js";
+import { CORE_STATE_LAYOUT, CantonWormholeCore, ExtraArgs } from "../../src/index.js";
 
 jest.setTimeout(180_000);
 
@@ -320,7 +320,7 @@ describeLedger("Canton core protocol on a ledger", () => {
     if (created.length !== 1) throw new Error(`expected one MockAllocation, got ${created.length}`);
     return {
       allocationContractId: created[0]!.contractId,
-      extraArgs: { context: { values: {} }, meta: emptyMetadata },
+      extraArgs: new ExtraArgs({ context: { values: {} }, meta: emptyMetadata }),
     };
   }
 

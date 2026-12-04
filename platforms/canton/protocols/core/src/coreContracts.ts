@@ -299,6 +299,31 @@ export function decodePublishMessageResult(json: unknown): WormholeMessageView {
 // RegisterEmitter and ClaimReplayRoot always charge a fee and take a fee allocation.
 // ---------------------------------------------------------------------------------------------
 
+/** Splice.Api.Token.MetadataV1.ExtraArgs in JSON Ledger API form */
+export interface ExtraArgsJson {
+  /** ChoiceContext from the instrument registry */
+  context: { values: Record<string, DamlJson> };
+  meta: { values: Record<string, string> };
+}
+
+/**
+ * Splice.Api.Token.MetadataV1.ExtraArgs for Allocation_ExecuteTransfer. The constructor checks
+ * the Daml shape and keeps a copy, so a constructed value stays well formed.
+ */
+export class ExtraArgs {
+  private readonly serializedJson: string;
+
+  constructor(json: ExtraArgsJson) {
+    checkExtraArgsShape(json);
+    this.serializedJson = JSON.stringify(json);
+  }
+
+  /** A fresh copy of the JSON Ledger API form */
+  toJson(): ExtraArgsJson {
+    return JSON.parse(this.serializedJson) as ExtraArgsJson;
+  }
+}
+
 /**
  * A CIP-0056 allocation that pays a core fee. Its transfer leg goes from the payer to the
  * CoreState feeRecipient, in the fee instrument, for at least the fee; the payer is also the
@@ -307,11 +332,8 @@ export function decodePublishMessageResult(json: unknown): WormholeMessageView {
 export interface CantonFeeAllocation {
   /** ContractId of the Allocation */
   allocationContractId: string;
-  /**
-   * Splice.Api.Token.MetadataV1.ExtraArgs for Allocation_ExecuteTransfer, in JSON Ledger API form:
-   * the choice context from the instrument registry, and metadata.
-   */
-  extraArgs: DamlJson;
+  /** ExtraArgs for Allocation_ExecuteTransfer: the registry's choice context, and metadata */
+  extraArgs: ExtraArgs;
   /** Contracts that the registry's choice context needs disclosed */
   disclosedContracts?: readonly DisclosedContractRef[];
 }
@@ -343,10 +365,15 @@ function checkExtraArgsShape(extraArgs: unknown): void {
       throw new Error(`ExtraArgs.meta.values.${key}: expected a string, got ${describe(value)}`);
 }
 
-/** Throws unless the allocation contract id is one and ExtraArgs has the Daml shape */
+/** Throws unless the allocation contract id is one and extraArgs is a constructed ExtraArgs */
 export function checkFeeAllocationIsWellFormed(feeAllocation: CantonFeeAllocation): void {
   encodeContractId(feeAllocation.allocationContractId);
-  checkExtraArgsShape(feeAllocation.extraArgs);
+  if (!(feeAllocation.extraArgs instanceof ExtraArgs))
+    throw new Error(
+      `extraArgs must be an ExtraArgs; construct it with new ExtraArgs, got ${describe(
+        feeAllocation.extraArgs,
+      )}`,
+    );
 }
 
 /** The fee allocation argument: the tuple (ContractId Allocation, ExtraArgs) */
@@ -355,7 +382,10 @@ export function feeAllocationArgument(feeAllocation: CantonFeeAllocation): {
   _2: DamlJson;
 } {
   checkFeeAllocationIsWellFormed(feeAllocation);
-  return { _1: feeAllocation.allocationContractId, _2: feeAllocation.extraArgs };
+  return {
+    _1: feeAllocation.allocationContractId,
+    _2: feeAllocation.extraArgs.toJson() as unknown as DamlJson,
+  };
 }
 
 export interface PublishMessageInput {
