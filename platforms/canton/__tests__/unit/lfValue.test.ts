@@ -177,8 +177,7 @@ describe("readValue", () => {
     const { createArgument } = readCreatedEventBlob(SANDBOX_CORE_STATE.createdEventBlob);
     const value = readValue(createArgument);
     if (value.kind !== "record") throw new Error("not a record");
-    // CoreState has 12 fields; normalization drops the trailing None
-    // (evictedGovernanceMaxTimestampSeconds) and keeps the inner one
+    // CoreState has 11 fields; normalization keeps the inner None
     // (messageFeeGovernanceTimestampSeconds).
     expect(value.fields.map((field) => field.kind)).toEqual([
       "party",
@@ -191,7 +190,7 @@ describe("readValue", () => {
       "optional",
       "record",
       "party",
-      "map",
+      "int64",
     ]);
     expect(value.fields[0]).toEqual({ kind: "party", value: SANDBOX_GG });
   });

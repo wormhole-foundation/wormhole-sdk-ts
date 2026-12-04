@@ -270,7 +270,7 @@ describe("getters", () => {
     const entry = coreState();
     entry.templateId = entry.templateId.replace(CORE_PACKAGE_ID, OTHER_PACKAGE);
     await expect(setup({}, [entry]).core.getMessageFee()).rejects.toThrow(
-      /has package abab.*; pinned: 929e95ce/,
+      /has package abab.*; pinned: 2b142817/,
     );
     const pinnedElsewhere = setup({}, [coreState()], {
       corePackageIds: { current: OTHER_PACKAGE },

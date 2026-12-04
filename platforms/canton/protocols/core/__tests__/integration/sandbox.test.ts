@@ -3,7 +3,7 @@
 //
 //   DPM_SDK_VERSION=3.7.3 dpm sandbox --json-api-port 7575        (from an empty directory)
 //   CANTON_JSON_API_URL=http://localhost:7575 \
-//   CANTON_CORE_DAR=<wormhole>/canton/core/.daml/dist/wormhole-core-0.12.6.dar \
+//   CANTON_CORE_DAR=<wormhole>/canton/core/.daml/dist/wormhole-core-0.13.0.dar \
 //   CANTON_TEST_DAR=<wormhole>/canton/test/.daml/dist/wormhole-core-test-0.1.0.dar npm test
 //
 // The test DAR supplies Test.MockToken:MockAllocation, the CIP-0056 allocation that pays the
@@ -248,8 +248,7 @@ describeLedger("Canton core protocol on a ledger", () => {
             messageFeeGovernanceTimestampSeconds: null,
             feeInstrument: { admin: instrumentAdmin, id: "TestCoin" },
             feeRecipient: fee,
-            consumedGovernance: [],
-            evictedGovernanceMaxTimestampSeconds: null,
+            genesisGuardianSetIndex: "0",
           },
         },
       },

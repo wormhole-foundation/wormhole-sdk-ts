@@ -47,7 +47,6 @@ describe("record layouts against recorded blobs", () => {
     );
     // The JSON Ledger API omits the trailing None fields; the reader sets them to null.
     const payload = clone(SANDBOX_CORE_STATE.payload);
-    payload.evictedGovernanceMaxTimestampSeconds = null;
     payload.guardianSets[0][1].expirationTime = null;
     expect(fromBlob).toEqual(payload);
     expect(decodeCoreState(fromBlob)).toEqual(decodeCoreState(SANDBOX_CORE_STATE.payload));
@@ -126,7 +125,16 @@ describe("record layouts against recorded blobs", () => {
         "CoreState",
         fields.filter(([name]) => name !== "messageFeeGovernanceTimestampSeconds"),
       ),
-      /CoreState.feeInstrument: expected a InstrumentId record, found optional/,
+      /CoreState has 10 fields, found 11/,
+    ],
+    [
+      "the wormhole-core 0.12.6 layout, with the bounded governance digest map",
+      lfType.record("CoreState", [
+        ...fields.slice(0, 10),
+        ["consumedGovernance", lfType.map(lfType.bytes("VaaDigest"), lfType.int64)],
+        ["evictedGovernanceMaxTimestampSeconds", lfType.optional(lfType.int64)],
+      ]),
+      /CoreState.consumedGovernance: expected/,
     ],
     [
       "a layout with a mandatory field the blob does not have",
