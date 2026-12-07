@@ -37,6 +37,7 @@ import {
 } from "../../../../__tests__/fixtures/sandbox.js";
 
 const ROGUE = `rogue::1220${"cc".repeat(32)}`;
+const OTHER_OWNER = `other-owner::1220${"dd".repeat(32)}`;
 const OTHER_PACKAGE = "ab".repeat(32);
 const UPDATE_ID = (SANDBOX_PUBLISH_UPDATE as any).update.Transaction.value.updateId as string;
 
@@ -61,21 +62,28 @@ const FEE_ALLOCATION: CantonFeeAllocation = {
   disclosedContracts: [REGISTRY_CONTEXT_CONTRACT],
 };
 
-/** An ACS entry of an Emitter of the publisher, derived from the recorded one */
+/** An ACS entry of an Emitter of the publisher (or of overrides.owner), derived from the recorded one */
 function emitterEntry(
   emitterId: number,
-  overrides: { contractId?: string; gg?: string; signatories?: string[]; address?: string } = {},
+  overrides: {
+    contractId?: string;
+    gg?: string;
+    owner?: string;
+    signatories?: string[];
+    address?: string;
+  } = {},
 ) {
   const entry = clone(SANDBOX_EMITTER_ACTIVE_CONTRACTS[0]);
   const created = entry.contractEntry.JsActiveContract.createdEvent;
   const gg = overrides.gg ?? SANDBOX_GG;
+  const owner = overrides.owner ?? SANDBOX_PUBLISHER;
   created.contractId = overrides.contractId ?? `00${emitterId.toString(16).padStart(64, "0")}`;
   created.createArgument.guardianGovernance = gg;
+  created.createArgument.owner = owner;
   created.createArgument.emitterId = String(emitterId);
   created.createArgument.emitterAddress.value =
-    overrides.address ??
-    encoding.hex.encode(emitterAddress(gg, SANDBOX_PUBLISHER, emitterId).toUint8Array());
-  created.signatories = overrides.signatories ?? [gg, SANDBOX_PUBLISHER].sort();
+    overrides.address ?? encoding.hex.encode(emitterAddress(gg, owner, emitterId).toUint8Array());
+  created.signatories = overrides.signatories ?? [gg, owner].sort();
   return entry;
 }
 
@@ -652,6 +660,12 @@ describe("retireEmitter", () => {
       [emitterEntry(3, { gg: ROGUE })],
       3,
       /has no Emitter with id 3; its emitter ids: none/,
+    ],
+    [
+      "an emitter of another owner",
+      [emitterEntry(2), emitterEntry(4, { owner: OTHER_OWNER })],
+      4,
+      /has no Emitter with id 4; its emitter ids: 2$/,
     ],
   ])("refuses %s", async (_name, entries, emitterId, pattern) => {
     await expect(

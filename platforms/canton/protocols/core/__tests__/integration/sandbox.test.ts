@@ -615,6 +615,123 @@ describeLedger("Canton core protocol on a ledger", () => {
     );
   });
 
+  it("retires an emitter: another owner cannot, the owner can, and the id is not issued again", async () => {
+    const emitters = await core.getEmitters(party["publisher"]!);
+    expect(emitters).toHaveLength(2);
+    const retired = emitters[1]!;
+
+    // The SDK reads only the requester's own emitters.
+    await expect(
+      collect(core.retireEmitter(party["verifier"]!, retired.emitterId)),
+    ).rejects.toThrow(
+      new RegExp(`has no Emitter with id ${retired.emitterId}; its emitter ids: none`),
+    );
+
+    // The ledger refuses RetireEmitter by another party, even with the Emitter disclosed.
+    const [retireByOwner] = await collect(
+      core.retireEmitter(party["publisher"]!, retired.emitterId),
+    );
+    const publisherEmittersWithBlobs = (await ledger.request("POST", "/v2/state/active-contracts", {
+      eventFormat: {
+        filtersByParty: {
+          [party["publisher"]!]: {
+            cumulative: [
+              {
+                identifierFilter: {
+                  TemplateFilter: {
+                    value: {
+                      templateId: "#wormhole-core:Wormhole.Core.State:Emitter",
+                      includeCreatedEventBlob: true,
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+        verbose: false,
+      },
+      activeAtOffset: await ledger.ledgerEnd(),
+    })) as Array<{
+      contractEntry: {
+        JsActiveContract: {
+          createdEvent: { contractId: string; templateId: string; createdEventBlob: string };
+        };
+      };
+    }>;
+    const retiredCreatedEvents = publisherEmittersWithBlobs
+      .map((entry) => entry.contractEntry.JsActiveContract.createdEvent)
+      .filter((event) => event.contractId === retired.contractId);
+    expect(retiredCreatedEvents).toHaveLength(1);
+    let byAnotherOwner: unknown = "accepted";
+    try {
+      await ledger.submitAndWaitForTransaction(
+        {
+          ...retireByOwner!.transaction,
+          commandId: `retire-by-verifier-${suffix}`,
+          actAs: [party["verifier"]!],
+          disclosedContracts: [
+            {
+              contractId: retiredCreatedEvents[0]!.contractId,
+              templateId: retiredCreatedEvents[0]!.templateId,
+              createdEventBlob: retiredCreatedEvents[0]!.createdEventBlob,
+              synchronizerId,
+            },
+          ],
+          userId: USER_ID,
+        },
+        transactionFormatFor([party["verifier"]!]),
+      );
+    } catch (err) {
+      byAnotherOwner = rejection(err);
+    }
+    recorded["retireByAnotherOwner"] = byAnotherOwner;
+    expect(byAnotherOwner).toMatchObject({ code: "DAML_AUTHORIZATION_ERROR" });
+    expect(
+      (await core.getEmitters(party["publisher"]!)).map((emitter) => emitter.emitterId),
+    ).toEqual(emitters.map((emitter) => emitter.emitterId));
+
+    // A publish built before the retirement fails on the ledger after it.
+    const [stalePublish] = await collect(
+      core.publishMessage(party["publisher"]!, "after retirement", 0, 0, {
+        emitterId: retired.emitterId,
+      }),
+    );
+    await publisherSigner.signAndSend([retireByOwner!]);
+    const remaining = await core.getEmitters(party["publisher"]!);
+    expect(remaining.map((emitter) => emitter.emitterId)).toEqual([emitters[0]!.emitterId]);
+    const noRebuild = new CantonLocalSigner("Canton", ledger, party["publisher"]!, {
+      userId: USER_ID,
+      maxAttempts: 1,
+    });
+    let publishOnRetired: unknown = "accepted";
+    try {
+      await noRebuild.signAndSend([stalePublish!]);
+    } catch (err) {
+      publishOnRetired = rejection(err);
+    }
+    recorded["publishOnRetiredEmitter"] = publishOnRetired;
+    expect(publishOnRetired).toMatchObject({ code: "CONTRACT_NOT_FOUND" });
+    await expect(
+      collect(
+        core.publishMessage(party["publisher"]!, "x", 0, 0, { emitterId: retired.emitterId }),
+      ),
+    ).rejects.toThrow(new RegExp(`has no Emitter with id ${retired.emitterId}`));
+
+    await publisherSigner.signAndSend(
+      await collect(
+        core.registerEmitter(
+          party["publisher"]!,
+          await feeAllocationFor(party["publisher"]!, party["fee"]!),
+        ),
+      ),
+    );
+    const afterRegistration = await core.getEmitters(party["publisher"]!);
+    expect(afterRegistration).toHaveLength(2);
+    expect(afterRegistration[1]!.emitterId).toBe(retired.emitterId + 1n);
+    expect(afterRegistration[1]!.address.equals(retired.address)).toBe(false);
+  });
+
   describe("rogue core under another guardianGovernance", () => {
     let rogueEntries: DisclosedContract[];
 
