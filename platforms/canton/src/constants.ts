@@ -3,8 +3,8 @@ import type { Network } from "@wormhole-foundation/sdk-connect";
 /** Package name of the Wormhole core bridge Daml package */
 export const CORE_PACKAGE_NAME = "wormhole-core";
 
-/** Package id of wormhole-core 0.13.0, the only version on the guardians' approved list */
-export const CORE_PACKAGE_ID = "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f";
+/** Package id of wormhole-core 0.14.0, the only version on the guardians' approved list */
+export const CORE_PACKAGE_ID = "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a";
 
 /**
  * The pinned wormhole-core package of a network. Guardians accept a publish under the current

@@ -9,6 +9,8 @@ const ZIP_LOCAL_FILE_HEADER_SIGNATURE = 0x04034b50;
 const ZIP_END_OF_CENTRAL_DIRECTORY_LENGTH = 22;
 const ZIP_COMMENT_MAX_LENGTH = 0xffff;
 const ZIP_ENTRIES_MAX = 1024;
+export const DAR_ENTRY_UNCOMPRESSED_BYTES_MAX = 16 * 1024 * 1024;
+const DAR_UNCOMPRESSED_BYTES_MAX = 64 * 1024 * 1024;
 const ZIP_METHOD_STORED = 0;
 const ZIP_METHOD_DEFLATE = 8;
 const MANIFEST_PATH = "META-INF/MANIFEST.MF";
@@ -35,14 +37,32 @@ function findEndOfCentralDirectory(dar: Buffer): number {
   throw new Error("The DAR has no zip end-of-central-directory record");
 }
 
+function checkWithinDar(dar: Buffer, regionEnd: number, regionName: string): void {
+  if (regionEnd > dar.length) throw new Error(`${regionName} runs past the end of the DAR`);
+}
+
+function inflateEntry(name: string, compressed: Buffer, uncompressedSize: number): Buffer {
+  try {
+    return inflateRawSync(compressed, { maxOutputLength: Math.max(1, uncompressedSize) });
+  } catch (error) {
+    if ((error as { code?: string }).code === "ERR_BUFFER_TOO_LARGE")
+      throw new Error(
+        `Zip entry ${name} inflates to more than its declared ${uncompressedSize} bytes`,
+      );
+    throw error;
+  }
+}
+
 function readZipEntries(dar: Buffer): Map<string, Buffer> {
   const endOffset = findEndOfCentralDirectory(dar);
   const entryCount = dar.readUInt16LE(endOffset + 10);
   if (entryCount > ZIP_ENTRIES_MAX)
     throw new Error(`The DAR has ${entryCount} entries; at most ${ZIP_ENTRIES_MAX} are read`);
   const entries = new Map<string, Buffer>();
+  let uncompressedBytesTotal = 0;
   let directoryOffset = dar.readUInt32LE(endOffset + 16);
   for (let index = 0; index < entryCount; index++) {
+    checkWithinDar(dar, directoryOffset + 46, `Zip central directory entry ${index}`);
     if (dar.readUInt32LE(directoryOffset) !== ZIP_CENTRAL_DIRECTORY_ENTRY_SIGNATURE)
       throw new Error(`Zip central directory entry ${index} has a wrong signature`);
     const method = dar.readUInt16LE(directoryOffset + 10);
@@ -52,9 +72,20 @@ function readZipEntries(dar: Buffer): Map<string, Buffer> {
     const extraLength = dar.readUInt16LE(directoryOffset + 30);
     const commentLength = dar.readUInt16LE(directoryOffset + 32);
     const localHeaderOffset = dar.readUInt32LE(directoryOffset + 42);
+    checkWithinDar(dar, directoryOffset + 46 + nameLength, `Zip central directory entry ${index}`);
     const name = dar.toString("utf8", directoryOffset + 46, directoryOffset + 46 + nameLength);
     directoryOffset += 46 + nameLength + extraLength + commentLength;
 
+    if (entries.has(name)) throw new Error(`The DAR has two zip entries named ${name}`);
+    if (uncompressedSize > DAR_ENTRY_UNCOMPRESSED_BYTES_MAX)
+      throw new Error(
+        `Zip entry ${name} declares ${uncompressedSize} bytes; at most ${DAR_ENTRY_UNCOMPRESSED_BYTES_MAX}`,
+      );
+    uncompressedBytesTotal += uncompressedSize;
+    if (uncompressedBytesTotal > DAR_UNCOMPRESSED_BYTES_MAX)
+      throw new Error(`The DAR declares more than ${DAR_UNCOMPRESSED_BYTES_MAX} bytes in total`);
+
+    checkWithinDar(dar, localHeaderOffset + 30, `Zip entry ${name} local header`);
     if (dar.readUInt32LE(localHeaderOffset) !== ZIP_LOCAL_FILE_HEADER_SIGNATURE)
       throw new Error(`Zip entry ${name} has a wrong local header signature`);
     const dataOffset =
@@ -62,10 +93,12 @@ function readZipEntries(dar: Buffer): Map<string, Buffer> {
       30 +
       dar.readUInt16LE(localHeaderOffset + 26) +
       dar.readUInt16LE(localHeaderOffset + 28);
+    checkWithinDar(dar, dataOffset + compressedSize, `Zip entry ${name} data`);
     const compressed = dar.subarray(dataOffset, dataOffset + compressedSize);
     let content: Buffer;
     if (method === ZIP_METHOD_STORED) content = compressed;
-    else if (method === ZIP_METHOD_DEFLATE) content = inflateRawSync(compressed);
+    else if (method === ZIP_METHOD_DEFLATE)
+      content = inflateEntry(name, compressed, uncompressedSize);
     else throw new Error(`Zip entry ${name} has unsupported compression method ${method}`);
     if (content.length !== uncompressedSize)
       throw new Error(`Zip entry ${name} is ${content.length} bytes, expected ${uncompressedSize}`);

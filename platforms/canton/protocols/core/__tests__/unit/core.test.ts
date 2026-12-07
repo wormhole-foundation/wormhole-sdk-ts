@@ -271,7 +271,7 @@ describe("getters", () => {
     const entry = coreState();
     entry.templateId = entry.templateId.replace(CORE_PACKAGE_ID, OTHER_PACKAGE);
     await expect(setup({}, [entry]).core.getMessageFee()).rejects.toThrow(
-      /has package abab.*; pinned: 2b142817/,
+      /has package abab.*; pinned: 019a56e7/,
     );
     const pinnedElsewhere = setup({}, [coreState()], {
       corePackageIds: { current: OTHER_PACKAGE },
@@ -556,7 +556,9 @@ describe("registerEmitter", () => {
     };
     const { core, requests } = setup({}, [], { disclosureSource: countingSource });
     await expect(collect(core.registerEmitter(SANDBOX_GG, FEE_ALLOCATION))).rejects.toThrow(
-      /The requester .* is the guardianGovernance party; guardianGovernance cannot register an Emitter through this client/,
+      new RegExp(
+        `^The requester ${SANDBOX_GG} is guardianGovernance; guardianGovernance cannot register an Emitter$`,
+      ),
     );
     expect(disclosureReads).toBe(0);
     expect(requests).toHaveLength(0);
@@ -611,6 +613,77 @@ describe("registerEmitter", () => {
       ).rejects.toThrow(pattern);
     },
   );
+});
+
+describe("retireEmitter", () => {
+  it("exercises RetireEmitter on the named emitter with its derived address, nothing disclosed", async () => {
+    const { core } = setup(acsReplies([emitterEntry(2), emitterEntry(7)]));
+    const [tx, ...rest] = await collect(core.retireEmitter(SANDBOX_PUBLISHER, 7n));
+    expect(rest).toHaveLength(0);
+    const envelope = tx!.transaction;
+    expect(exerciseOf(tx!)).toEqual({
+      templateId: "#wormhole-core:Wormhole.Core.State:Emitter",
+      contractId: `00${"7".padStart(64, "0")}`,
+      choice: "RetireEmitter",
+      choiceArgument: {
+        emitterAddressToRetire: {
+          tag: "EmitterAddress",
+          value: encoding.hex.encode(
+            emitterAddress(SANDBOX_GG, SANDBOX_PUBLISHER, 7).toUint8Array(),
+          ),
+        },
+      },
+    });
+    expect(envelope.actAs).toEqual([SANDBOX_PUBLISHER]);
+    expect(envelope.disclosedContracts).toEqual([]);
+    expect(envelope.synchronizerId).toBe(
+      SANDBOX_EMITTER_ACTIVE_CONTRACTS[0]!.contractEntry.JsActiveContract.synchronizerId,
+    );
+    expect(envelope.packageIdSelectionPreference).toEqual([CORE_PACKAGE_ID]);
+    expect(tx!.description).toBe("CantonWormholeCore.retireEmitter");
+    expect(typeof tx!.rebuild).toBe("function");
+  });
+
+  it.each([
+    ["an unknown emitter id", [emitterEntry(2)], 9, /has no Emitter with id 9; its emitter ids: 2/],
+    ["no emitter at all", [], 0, /has no Emitter with id 0; its emitter ids: none/],
+    [
+      "an emitter under another guardianGovernance",
+      [emitterEntry(3, { gg: ROGUE })],
+      3,
+      /has no Emitter with id 3; its emitter ids: none/,
+    ],
+  ])("refuses %s", async (_name, entries, emitterId, pattern) => {
+    await expect(
+      collect(setup(acsReplies(entries)).core.retireEmitter(SANDBOX_PUBLISHER, emitterId)),
+    ).rejects.toThrow(pattern);
+  });
+
+  it("refuses guardianGovernance as the owner before any read", async () => {
+    const { core, requests } = setup();
+    await expect(collect(core.retireEmitter(SANDBOX_GG, 0))).rejects.toThrow(
+      new RegExp(
+        `^The owner ${SANDBOX_GG} is guardianGovernance; guardianGovernance cannot retire an Emitter$`,
+      ),
+    );
+    expect(requests).toHaveLength(0);
+  });
+
+  it("rejects an owner that is not a party", async () => {
+    await expect(collect(setup().core.retireEmitter("ab".repeat(32) as any, 0))).rejects.toThrow(
+      /is not a party/,
+    );
+  });
+
+  it("rebuilds with a fresh Emitter after an inactive-contract rejection", async () => {
+    const { core } = setup(
+      acsReplies([emitterEntry(1)], [emitterEntry(1, { contractId: `00${"ee".repeat(32)}` })]),
+    );
+    const [tx] = await collect(core.retireEmitter(SANDBOX_PUBLISHER, 1));
+    expect(exerciseOf(tx!).contractId).toBe(`00${"1".padStart(64, "0")}`);
+    const rebuilt = await tx!.rebuild!();
+    expect((rebuilt.commands[0] as any).ExerciseCommand.contractId).toBe(`00${"ee".repeat(32)}`);
+  });
 });
 
 describe("verifyMessage", () => {

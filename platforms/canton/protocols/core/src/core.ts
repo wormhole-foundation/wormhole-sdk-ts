@@ -65,6 +65,7 @@ import {
   parseAndVerifyVaaArgument,
   publishMessageArgument,
   registerEmitterArgument,
+  retireEmitterArgument,
 } from "./coreContracts.js";
 import type { PublishedMessage } from "./messages.js";
 import { extractPublishedMessages } from "./messages.js";
@@ -491,11 +492,52 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
     const requester = senderParty(sender);
     if (requester === this.guardianGovernance)
       throw new Error(
-        `The requester ${requester} is the guardianGovernance party; guardianGovernance cannot register an Emitter through this client`,
+        `The requester ${requester} is guardianGovernance; guardianGovernance cannot register an Emitter`,
       );
     checkFeeAllocationIsWellFormed(feeAllocation);
     const build = () => this.registerEmitterEnvelope(requester, feeAllocation, options);
     yield this.unsignedTransaction(await build(), "CantonWormholeCore.registerEmitter", build);
+  }
+
+  private async retireEmitterEnvelope(
+    owner: string,
+    emitterId: bigint | number,
+    options: CantonCommandOptions,
+  ): Promise<CantonCommandEnvelope> {
+    const emitter = selectEmitter(await this.getEmitters(owner), owner, emitterId);
+    const command: CantonCommand = {
+      ExerciseCommand: {
+        templateId: CORE_TEMPLATE_REFERENCES.Emitter,
+        contractId: emitter.contractId,
+        choice: CORE_CHOICES.RetireEmitter,
+        choiceArgument: retireEmitterArgument(emitter.address.toUint8Array()),
+      },
+    };
+    return buildCommandEnvelope({
+      command,
+      actAs: [owner],
+      synchronizerId: emitter.synchronizerId,
+      packageIdSelectionPreference: [this.packageIds[0]!],
+      ...(options.commandId !== undefined ? { commandId: options.commandId } : {}),
+    });
+  }
+
+  /**
+   * Archives the owner's Emitter with `emitterId` for good. Its address is never issued again and
+   * it publishes no further message. The owner must not be guardianGovernance.
+   */
+  async *retireEmitter(
+    owner: AccountAddress<C> | string,
+    emitterId: bigint | number,
+    options: CantonCommandOptions = {},
+  ): AsyncGenerator<CantonUnsignedTransaction<N, C>> {
+    const ownerParty = senderParty(owner);
+    if (ownerParty === this.guardianGovernance)
+      throw new Error(
+        `The owner ${ownerParty} is guardianGovernance; guardianGovernance cannot retire an Emitter`,
+      );
+    const build = () => this.retireEmitterEnvelope(ownerParty, emitterId, options);
+    yield this.unsignedTransaction(await build(), "CantonWormholeCore.retireEmitter", build);
   }
 
   private async publishEnvelope(

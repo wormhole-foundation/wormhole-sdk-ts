@@ -97,7 +97,8 @@ describe("CantonAddress", () => {
     expect(new CantonAddress(bytes).equals(fromUniversal)).toBe(true);
     expect(new CantonAddress(fromUniversal).toString()).toBe(fromUniversal.toString());
     expect(() => new CantonAddress(new Uint8Array(20))).toThrow(/32 bytes/);
-    expect(() => new CantonAddress(new UniversalAddress(new Uint8Array(20)))).toThrow(/32 bytes/);  });
+    expect(() => new CantonAddress(new UniversalAddress(new Uint8Array(20)))).toThrow(/32 bytes/);
+  });
 
   it("compares with a universal address", () => {
     const address = new CantonAddress(ALICE);

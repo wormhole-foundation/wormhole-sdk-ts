@@ -1,4 +1,4 @@
-// Daml-facing definitions of the Wormhole core package (wormhole-core 0.13.0, module
+// Daml-facing definitions of the Wormhole core package (wormhole-core 0.14.0, module
 // Wormhole.Core.State): record layouts, payload decoders and choice arguments. Everything that
 // depends on the Daml source of the core lives here, so a new core version changes this file.
 import type { DamlJson, DisclosedContractRef, LfType } from "@wormhole-foundation/sdk-canton";
@@ -31,6 +31,7 @@ export const CORE_CHOICES = {
   RegisterEmitter: "RegisterEmitter",
   ClaimReplayRoot: "ClaimReplayRoot",
   ParseAndVerifyVAA: "ParseAndVerifyVAA",
+  RetireEmitter: "RetireEmitter",
 } as const;
 
 // Bounds of the core (State.daml, GuardianSet.daml).
@@ -78,7 +79,7 @@ const INSTRUMENT_ID: LfType = lfType.record("InstrumentId", [
   ["id", lfType.text],
 ]);
 
-/** Wormhole.Core.State.CoreState (wormhole-core 0.13.0) */
+/** Wormhole.Core.State.CoreState (wormhole-core 0.14.0) */
 export const CORE_STATE_LAYOUT: LfType = lfType.record("CoreState", [
   ["guardianGovernance", lfType.party],
   ["chainId", lfType.int64],
@@ -93,7 +94,7 @@ export const CORE_STATE_LAYOUT: LfType = lfType.record("CoreState", [
   ["genesisGuardianSetIndex", lfType.int64],
 ]);
 
-/** Wormhole.Core.State.EmitterRegistry (wormhole-core 0.13.0) */
+/** Wormhole.Core.State.EmitterRegistry (wormhole-core 0.14.0) */
 export const EMITTER_REGISTRY_LAYOUT: LfType = lfType.record("EmitterRegistry", [
   ["guardianGovernance", lfType.party],
   ["onboardingFeeAdmin", lfType.party],
@@ -416,6 +417,16 @@ export function publishMessageArgument(input: PublishMessageInput): DamlJson {
     coreStateCid: encodeContractId(input.coreStateContractId),
     payer: owner,
     feeAllocation: null,
+  };
+}
+
+/** Emitter.RetireEmitter: the core asserts the address equals the stored one */
+export function retireEmitterArgument(emitterAddressToRetire: Uint8Array): DamlJson {
+  return {
+    emitterAddressToRetire: encodeBytes(
+      "EmitterAddress",
+      emitterAddressToRetire,
+    ) as unknown as DamlJson,
   };
 }
 

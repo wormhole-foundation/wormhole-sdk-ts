@@ -2,6 +2,9 @@
 // integration test of the core protocol (protocols/core/__tests__/integration/sandbox.test.ts,
 // CANTON_FIXTURE_OUT), with wormhole-core 0.13.0 (package 2b142817). Recorded 2026-12-04. The parties are throwaway
 // sandbox parties; the guardian key is a test key.
+// Re-pinned to wormhole-core 0.14.0 (package 019a56e7) by substitution of the package id in the
+// template ids and created event blobs; the 0.14.0 templates have the 0.13.0 fields. The contract
+// ids keep their 0.13.0 suffixes, so a ledger rejects these blobs. Re-record before a live use.
 
 /** The guardianGovernance party of the recorded core */
 export const SANDBOX_GG =
@@ -19,11 +22,11 @@ export const SANDBOX_GUARDIAN_ADDRESS = "befa429d57cd18b7f8a4d91a2da9ab4af05d0fb
 export const SANDBOX_CORE_STATE = {
   role: "CoreState",
   templateId:
-    "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f:Wormhole.Core.State:CoreState",
+    "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a:Wormhole.Core.State:CoreState",
   contractId:
     "00f9fe41a2c934aa4f05e7badd06ede903b7300ee6ef10c9fc0389a93fad6b5ed9ca12122043e145563da586e1f4e772bc91c5fa7a62f20fd3dc4d859f09b513e4dff0e1c4",
   createdEventBlob:
-    "CgMyLjES0QgKRQD5/kGiyTSqTwXnut0G7ekDtzAO5u8QyfwDiak/rWte2coSEiBD4UVWPaWG4fTncryRxfp6YvIP09xNhZ8JtRPk3/DhxBINd29ybWhvbGUtY29yZRpkCkAyYjE0MjgxN2Q3ZDY4YzUwNzQ5ODgyMzc3MWM5ZmEwYjllZDVjNjYwY2I5MjMzYTMzYjBkMTljZTU1MzczOTlmEghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaCUNvcmVTdGF0ZSK2BWqzBQpVClM6UWdnLW14OTRxcnI5OjoxMjIwMzZkZjE1ZTg0YWY1Y2MwYTQzYWE4MDc5NzFlNDA2OWQyYjExZDBjOTUyNWI0M2ViMTczNDkxMDJlOTI1MGM0ZgoFCgMYlgEKBAoCGAIKWApWclQKDkVtaXR0ZXJBZGRyZXNzEkJCQDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDQKBAoCGAAKjwIKjAJiiQIKhgIKAhgAEv8BavwBCvkBCvYBWvMBCvABau0BCkEKP3I9Cg9HdWFyZGlhbkFkZHJlc3MSKkIoYmVmYTQyOWQ1N2NkMThiN2Y4YTRkOTFhMmRhOWFiNGFmMDVkMGZiZQqnAQqkAVKhAQqeAXKbAQoRR3VhcmRpYW5QdWJsaWNLZXkShQFCggEwNGQ0YTQ2Mjk5NzlmMGM5ZmEwZjBiYjU0ZWRmMzNmODdjOGM1YTFmNDJjMDM1MGEzMGQ2OGY3ZTk2NzAyM2UzNGU0OTVhOGViZjUxMDEwMzZkMGZkNjZlM2IwYThjN2M2MWI2NWZjZWVhZjQ4N2FiM2NkMWI1YjdiNTBiZWI3OTcwCgQKAhgACgQKAlIACnEKb2ptCl0KWzpZaW5zdHJ1bWVudC1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGYKDAoKQghUZXN0Q29pbgpWClQ6UmZlZS1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGYKBAoCGAAqUmZlZS1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGYqUWdnLW14OTRxcnI5OjoxMjIwMzZkZjE1ZTg0YWY1Y2MwYTQzYWE4MDc5NzFlNDA2OWQyYjExZDBjOTUyNWI0M2ViMTczNDkxMDJlOTI1MGM0ZjnHE2Vo0GEGAEIqCiYKJAgBEiDkROEKwFIE6hnUwmX92nTzlbOC8R/5RNBh0H4tkzU51hAe",
+    "CgMyLjES0QgKRQD5/kGiyTSqTwXnut0G7ekDtzAO5u8QyfwDiak/rWte2coSEiBD4UVWPaWG4fTncryRxfp6YvIP09xNhZ8JtRPk3/DhxBINd29ybWhvbGUtY29yZRpkCkAwMTlhNTZlNzI1ZWEwZjg0ZjBhNWRlOWFhNDhhMDdkYTdhMDU2YTQwMjBjNjUyNzZjYzExMGY3YTY0ZTg3ZTNhEghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaCUNvcmVTdGF0ZSK2BWqzBQpVClM6UWdnLW14OTRxcnI5OjoxMjIwMzZkZjE1ZTg0YWY1Y2MwYTQzYWE4MDc5NzFlNDA2OWQyYjExZDBjOTUyNWI0M2ViMTczNDkxMDJlOTI1MGM0ZgoFCgMYlgEKBAoCGAIKWApWclQKDkVtaXR0ZXJBZGRyZXNzEkJCQDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDQKBAoCGAAKjwIKjAJiiQIKhgIKAhgAEv8BavwBCvkBCvYBWvMBCvABau0BCkEKP3I9Cg9HdWFyZGlhbkFkZHJlc3MSKkIoYmVmYTQyOWQ1N2NkMThiN2Y4YTRkOTFhMmRhOWFiNGFmMDVkMGZiZQqnAQqkAVKhAQqeAXKbAQoRR3VhcmRpYW5QdWJsaWNLZXkShQFCggEwNGQ0YTQ2Mjk5NzlmMGM5ZmEwZjBiYjU0ZWRmMzNmODdjOGM1YTFmNDJjMDM1MGEzMGQ2OGY3ZTk2NzAyM2UzNGU0OTVhOGViZjUxMDEwMzZkMGZkNjZlM2IwYThjN2M2MWI2NWZjZWVhZjQ4N2FiM2NkMWI1YjdiNTBiZWI3OTcwCgQKAhgACgQKAlIACnEKb2ptCl0KWzpZaW5zdHJ1bWVudC1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGYKDAoKQghUZXN0Q29pbgpWClQ6UmZlZS1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGYKBAoCGAAqUmZlZS1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGYqUWdnLW14OTRxcnI5OjoxMjIwMzZkZjE1ZTg0YWY1Y2MwYTQzYWE4MDc5NzFlNDA2OWQyYjExZDBjOTUyNWI0M2ViMTczNDkxMDJlOTI1MGM0ZjnHE2Vo0GEGAEIqCiYKJAgBEiDkROEKwFIE6hnUwmX92nTzlbOC8R/5RNBh0H4tkzU51hAe",
   synchronizerId:
     "synchronizer-1::1220d5f69016d9188484ce32f8d30d5b59aeecd289134064aa48d245c41424f0adc6",
   payload: {
@@ -73,11 +76,11 @@ export const SANDBOX_CORE_STATE = {
 export const SANDBOX_EMITTER_REGISTRY = {
   role: "EmitterRegistry",
   templateId:
-    "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f:Wormhole.Core.State:EmitterRegistry",
+    "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a:Wormhole.Core.State:EmitterRegistry",
   contractId:
     "00efeabb020791715720e909c4f7b2aacada6b611d92e20580a8dd19b341ec8396ca121220f28b77bdf93391b63025c2340f6567987fb92a1368964ff6f10f421319e361a2",
   createdEventBlob:
-    "CgMyLjESkgQKRQDv6rsCB5FxVyDpCcT3sqrK2mthHZLiBYCo3RmzQeyDlsoSEiDyi3e9+TORtjAlwjQPZWeYf7kqE2iWT/bxD0ITGeNhohINd29ybWhvbGUtY29yZRpqCkAyYjE0MjgxN2Q3ZDY4YzUwNzQ5ODgyMzc3MWM5ZmEwYjllZDVjNjYwY2I5MjMzYTMzYjBkMTljZTU1MzczOTlmEghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaD0VtaXR0ZXJSZWdpc3RyeSLFAWrCAQpVClM6UWdnLW14OTRxcnI5OjoxMjIwMzZkZjE1ZTg0YWY1Y2MwYTQzYWE4MDc5NzFlNDA2OWQyYjExZDBjOTUyNWI0M2ViMTczNDkxMDJlOTI1MGM0ZgpdCls6WWluc3RydW1lbnQtbXg5NHFycjk6OjEyMjAzNmRmMTVlODRhZjVjYzBhNDNhYTgwNzk3MWU0MDY5ZDJiMTFkMGM5NTI1YjQzZWIxNzM0OTEwMmU5MjUwYzRmCgQKAhgCCgQKAhgAKlFnZy1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGY5zOV2aNBhBgBCKgomCiQIARIgJDWbxbCujFL34CFxmlBVzyJKC0wP0TEi1sURp/iinOcQHg==",
+    "CgMyLjESkgQKRQDv6rsCB5FxVyDpCcT3sqrK2mthHZLiBYCo3RmzQeyDlsoSEiDyi3e9+TORtjAlwjQPZWeYf7kqE2iWT/bxD0ITGeNhohINd29ybWhvbGUtY29yZRpqCkAwMTlhNTZlNzI1ZWEwZjg0ZjBhNWRlOWFhNDhhMDdkYTdhMDU2YTQwMjBjNjUyNzZjYzExMGY3YTY0ZTg3ZTNhEghXb3JtaG9sZRIEQ29yZRIFU3RhdGUaD0VtaXR0ZXJSZWdpc3RyeSLFAWrCAQpVClM6UWdnLW14OTRxcnI5OjoxMjIwMzZkZjE1ZTg0YWY1Y2MwYTQzYWE4MDc5NzFlNDA2OWQyYjExZDBjOTUyNWI0M2ViMTczNDkxMDJlOTI1MGM0ZgpdCls6WWluc3RydW1lbnQtbXg5NHFycjk6OjEyMjAzNmRmMTVlODRhZjVjYzBhNDNhYTgwNzk3MWU0MDY5ZDJiMTFkMGM5NTI1YjQzZWIxNzM0OTEwMmU5MjUwYzRmCgQKAhgCCgQKAhgAKlFnZy1teDk0cXJyOTo6MTIyMDM2ZGYxNWU4NGFmNWNjMGE0M2FhODA3OTcxZTQwNjlkMmIxMWQwYzk1MjViNDNlYjE3MzQ5MTAyZTkyNTBjNGY5zOV2aNBhBgBCKgomCiQIARIgJDWbxbCujFL34CFxmlBVzyJKC0wP0TEi1sURp/iinOcQHg==",
   synchronizerId:
     "synchronizer-1::1220d5f69016d9188484ce32f8d30d5b59aeecd289134064aa48d245c41424f0adc6",
   payload: {
@@ -102,7 +105,7 @@ export const SANDBOX_EMITTER_ACTIVE_CONTRACTS = [
           contractId:
             "0064c59bc9f72c39ee110f4f27bc9a1873c21eab49063cb212c0617cb7f4e1cbfaca1212205d2b3b4a9cf59f202e961fdd2d60b1c3034e544388471c7dc414374070c4325d",
           templateId:
-            "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f:Wormhole.Core.State:Emitter",
+            "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a:Wormhole.Core.State:Emitter",
           contractKey: null,
           contractKeyHash: "",
           createArgument: {
@@ -130,7 +133,7 @@ export const SANDBOX_EMITTER_ACTIVE_CONTRACTS = [
           createdAt: "2026-12-04T15:19:56.317152Z",
           packageName: "wormhole-core",
           representativePackageId:
-            "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f",
+            "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a",
           acsDelta: true,
         },
         synchronizerId:
@@ -159,7 +162,7 @@ export const SANDBOX_PUBLISH_UPDATE = {
               contractId:
                 "0064c59bc9f72c39ee110f4f27bc9a1873c21eab49063cb212c0617cb7f4e1cbfaca1212205d2b3b4a9cf59f202e961fdd2d60b1c3034e544388471c7dc414374070c4325d",
               templateId:
-                "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f:Wormhole.Core.State:Emitter",
+                "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a:Wormhole.Core.State:Emitter",
               interfaceId: null,
               choice: "PublishMessage",
               choiceArgument: {
@@ -211,7 +214,7 @@ export const SANDBOX_PUBLISH_UPDATE = {
               contractId:
                 "00f9fe41a2c934aa4f05e7badd06ede903b7300ee6ef10c9fc0389a93fad6b5ed9ca12122043e145563da586e1f4e772bc91c5fa7a62f20fd3dc4d859f09b513e4dff0e1c4",
               templateId:
-                "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f:Wormhole.Core.State:CoreState",
+                "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a:Wormhole.Core.State:CoreState",
               interfaceId: null,
               choice: "GetGuardianGovernance",
               choiceArgument: {
@@ -240,7 +243,7 @@ export const SANDBOX_PUBLISH_UPDATE = {
               contractId:
                 "00f9fe41a2c934aa4f05e7badd06ede903b7300ee6ef10c9fc0389a93fad6b5ed9ca12122043e145563da586e1f4e772bc91c5fa7a62f20fd3dc4d859f09b513e4dff0e1c4",
               templateId:
-                "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f:Wormhole.Core.State:CoreState",
+                "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a:Wormhole.Core.State:CoreState",
               interfaceId: null,
               choice: "ChargeMessageFee",
               choiceArgument: {
@@ -269,7 +272,7 @@ export const SANDBOX_PUBLISH_UPDATE = {
               contractId:
                 "002167fe6feb94454af641f410682c733a1dd6458666412f7e7e386bb24ca9a1d1ca12122020c30b065c8db115ac5edcca571717f70e48b247879ec9580e9986cc2d00e2ff",
               templateId:
-                "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f:Wormhole.Core.State:Emitter",
+                "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a:Wormhole.Core.State:Emitter",
               contractKey: null,
               contractKeyHash: "",
               createArgument: {
@@ -297,7 +300,7 @@ export const SANDBOX_PUBLISH_UPDATE = {
               createdAt: "2026-12-04T15:19:56.831570Z",
               packageName: "wormhole-core",
               representativePackageId:
-                "2b142817d7d68c507498823771c9fa0b9ed5c660cb9233a33b0d19ce5537399f",
+                "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a",
               acsDelta: true,
             },
           },
