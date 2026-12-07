@@ -11,7 +11,7 @@ import { activeContractEntry, mockFetch, mockLedger } from "../mocks/ledger.js";
 const GG = `guardianGovernance::1220${"aa".repeat(32)}`;
 const ROGUE = `rogue::1220${"cc".repeat(32)}`;
 const READER = `reader::1220${"dd".repeat(32)}`;
-const PACKAGE_ID = "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a";
+const PACKAGE_ID = "1c9e2ffadec1637c8f908688643948a71527a58c00a41964fb0ca650acfb0225";
 const cid = (n: number) => `00${n.toString(16).padStart(64, "0")}`;
 
 function coreEvent(
@@ -206,8 +206,10 @@ describe("GuardianDisclosureSource", () => {
 
   it("asks for the covering replay node and the claimed-roots node with encoded parameters", async () => {
     const { fetchFunction, requests } = mockFetch({
-      "/v1/replay-node": [{ json: entry("Wormhole.Core.Replay:ReplayNode", 4) }],
-      "/v1/claimed-roots-node": [{ json: entry("Wormhole.Core.Replay:ReplayNode", 5) }],
+      "/v1/replay-node": [{ json: entry("Wormhole.Core.Replay:GuardianGovernanceReplayNode", 4) }],
+      "/v1/claimed-roots-node": [
+        { json: entry("Wormhole.Core.Replay:GuardianGovernanceReplayNode", 5) },
+      ],
     });
     const source = new GuardianDisclosureSource({
       baseUrl: "https://disclosure.test",
@@ -215,7 +217,7 @@ describe("GuardianDisclosureSource", () => {
     });
     const digest = "ab".repeat(32);
     const node = await source.replayNode(READER, "ntt:a b&c", digest);
-    expect(node.role).toBe("covering ReplayNode");
+    expect(node.role).toBe("covering GuardianGovernanceReplayNode");
     expect(node.contractId).toBe(cid(4));
     const replayUrl = new URL(requests[0]!.url);
     expect(replayUrl.pathname).toBe("/v1/replay-node");
@@ -225,8 +227,25 @@ describe("GuardianDisclosureSource", () => {
       ["digest", digest],
     ]);
     const claimed = await source.claimedRootsNode(READER, "ntt");
-    expect(claimed.role).toBe("covering claimed-roots ReplayNode");
+    expect(claimed.role).toBe("covering claimed-roots GuardianGovernanceReplayNode");
     expect([...new URL(requests[1]!.url).searchParams.keys()]).toEqual(["consumer", "namespace"]);
+  });
+
+  it("refuses an integrator ReplayNode served for a guardianGovernance trie node", async () => {
+    const { fetchFunction } = mockFetch({
+      "/v1/replay-node": [{ json: entry("Wormhole.Core.Replay:ReplayNode", 4) }],
+      "/v1/claimed-roots-node": [{ json: entry("Wormhole.Core.Replay:ReplayNode", 5) }],
+    });
+    const source = new GuardianDisclosureSource({
+      baseUrl: "https://disclosure.test",
+      fetch: fetchFunction,
+    });
+    await expect(source.replayNode(READER, "ntt", "ab".repeat(32))).rejects.toThrow(
+      /Wormhole.Core.Replay:ReplayNode, expected Wormhole.Core.Replay:GuardianGovernanceReplayNode/,
+    );
+    await expect(source.claimedRootsNode(READER, "ntt")).rejects.toThrow(
+      /Wormhole.Core.Replay:ReplayNode, expected Wormhole.Core.Replay:GuardianGovernanceReplayNode/,
+    );
   });
 
   it("refuses a digest that is not 64 lowercase hex characters before any request", async () => {

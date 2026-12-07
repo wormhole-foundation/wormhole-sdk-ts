@@ -2,8 +2,8 @@
 // created event blob of each contract its command references. Every source's output must pass
 // the anchor checks (anchor.ts) before use; a served payload is never trusted for them.
 import {
+  CORE_GUARDIAN_GOVERNANCE_REPLAY_NODE_TEMPLATE,
   CORE_PACKAGE_NAME,
-  CORE_REPLAY_NODE_TEMPLATE,
   CORE_TEMPLATES,
   DISCLOSURE_REQUEST_TIMEOUT_MS,
   DISCLOSURE_RESPONSE_MAX_BYTES,
@@ -173,8 +173,8 @@ export const GUARDIAN_DISCLOSURE_ROUTES = {
 /** Roles of the entries that GuardianDisclosureSource returns beyond CORE_ROLES */
 export const GUARDIAN_DISCLOSURE_ROLES = {
   ReplayRootRegistry: "ReplayRootRegistry",
-  coveringReplayNode: "covering ReplayNode",
-  coveringClaimedRootsNode: "covering claimed-roots ReplayNode",
+  coveringReplayNode: "covering GuardianGovernanceReplayNode",
+  coveringClaimedRootsNode: "covering claimed-roots GuardianGovernanceReplayNode",
 } as const;
 
 export interface GuardianDisclosureSourceOptions {
@@ -214,7 +214,8 @@ const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
  * Reads the core contracts from the guardians' core disclosure service
  * (`guardiand canton-disclosure-service`). The service returns one contract per route, with the
  * created event blob and no decoded payload. It is trusted for liveness only: every entry must
- * still pass the anchor checks, and the ledger rejects a wrong or stale one.
+ * still pass the anchor checks, and the ledger rejects a wrong or stale one. Its replay routes
+ * serve GuardianGovernanceReplayNodes only; an integrator trie's ReplayNode comes from another source.
  */
 export class GuardianDisclosureSource implements DisclosureSource {
   private readonly baseUrl: string;
@@ -265,7 +266,7 @@ export class GuardianDisclosureSource implements DisclosureSource {
     return this.lookup(
       GUARDIAN_DISCLOSURE_ROUTES.replayNode,
       GUARDIAN_DISCLOSURE_ROLES.coveringReplayNode,
-      CORE_REPLAY_NODE_TEMPLATE,
+      CORE_GUARDIAN_GOVERNANCE_REPLAY_NODE_TEMPLATE,
       { consumer, namespace, digest },
     );
   }
@@ -274,7 +275,7 @@ export class GuardianDisclosureSource implements DisclosureSource {
     return this.lookup(
       GUARDIAN_DISCLOSURE_ROUTES.claimedRootsNode,
       GUARDIAN_DISCLOSURE_ROLES.coveringClaimedRootsNode,
-      CORE_REPLAY_NODE_TEMPLATE,
+      CORE_GUARDIAN_GOVERNANCE_REPLAY_NODE_TEMPLATE,
       { consumer, namespace },
     );
   }

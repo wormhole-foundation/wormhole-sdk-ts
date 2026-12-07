@@ -428,6 +428,23 @@ describe("choice arguments", () => {
     ).toThrow(/namespace wormhole-core:replay-roots is reserved for the core/);
   });
 
+  it("refuses a ClaimReplayRoot whose consumer is guardianGovernance", () => {
+    const input = {
+      namespace: "ntt:inbound",
+      payer: SANDBOX_PUBLISHER,
+      guardianGovernance: SANDBOX_GG,
+      coreStateContractId: coreStateCid,
+      feeAllocation: FEE_ALLOCATION,
+      claimedRootsNodeContractId: `00${"c1".repeat(32)}`,
+    };
+    expect(() => claimReplayRootArgument({ ...input, consumer: SANDBOX_GG })).toThrow(
+      /The consumer .* is guardianGovernance; a guardianGovernance trie takes ClaimGuardianGovernanceReplayRoot/,
+    );
+    expect(
+      (claimReplayRootArgument({ ...input, consumer: SANDBOX_PUBLISHER }) as any).consumer,
+    ).toBe(SANDBOX_PUBLISHER);
+  });
+
   it("builds ParseAndVerifyVAA and rejects bytes too short for a VAA", () => {
     const vaa = new Uint8Array(57).fill(1);
     expect(parseAndVerifyVaaArgument(SANDBOX_PUBLISHER, vaa)).toEqual({

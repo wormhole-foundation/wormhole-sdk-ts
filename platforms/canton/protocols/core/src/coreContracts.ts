@@ -1,4 +1,4 @@
-// Daml-facing definitions of the Wormhole core package (wormhole-core 0.14.0, module
+// Daml-facing definitions of the Wormhole core package (wormhole-core 0.15.0, module
 // Wormhole.Core.State): record layouts, payload decoders and choice arguments. Everything that
 // depends on the Daml source of the core lives here, so a new core version changes this file.
 import type { DamlJson, DisclosedContractRef, LfType } from "@wormhole-foundation/sdk-canton";
@@ -79,7 +79,7 @@ const INSTRUMENT_ID: LfType = lfType.record("InstrumentId", [
   ["id", lfType.text],
 ]);
 
-/** Wormhole.Core.State.CoreState (wormhole-core 0.14.0) */
+/** Wormhole.Core.State.CoreState (wormhole-core 0.15.0) */
 export const CORE_STATE_LAYOUT: LfType = lfType.record("CoreState", [
   ["guardianGovernance", lfType.party],
   ["chainId", lfType.int64],
@@ -94,7 +94,7 @@ export const CORE_STATE_LAYOUT: LfType = lfType.record("CoreState", [
   ["genesisGuardianSetIndex", lfType.int64],
 ]);
 
-/** Wormhole.Core.State.EmitterRegistry (wormhole-core 0.14.0) */
+/** Wormhole.Core.State.EmitterRegistry (wormhole-core 0.15.0) */
 export const EMITTER_REGISTRY_LAYOUT: LfType = lfType.record("EmitterRegistry", [
   ["guardianGovernance", lfType.party],
   ["onboardingFeeAdmin", lfType.party],
@@ -459,12 +459,16 @@ export interface ClaimReplayRootInput {
   guardianGovernance: string;
   coreStateContractId: string;
   feeAllocation: CantonFeeAllocation;
-  /** The claimed-roots ReplayNode that covers claimedRootDigest of (consumer, namespace) */
+  /** The claimed-roots GuardianGovernanceReplayNode that covers claimedRootDigest of (consumer, namespace) */
   claimedRootsNodeContractId: string;
 }
 
 /** ReplayRootRegistry.ClaimReplayRoot: the payer pays the claim fee */
 export function claimReplayRootArgument(input: ClaimReplayRootInput): DamlJson {
+  if (input.consumer === input.guardianGovernance)
+    throw new Error(
+      `The consumer ${input.consumer} is guardianGovernance; a guardianGovernance trie takes ClaimGuardianGovernanceReplayRoot`,
+    );
   const namespaceLength = [...input.namespace].length;
   if (
     namespaceLength < REPLAY_NAMESPACE_MIN_LENGTH ||

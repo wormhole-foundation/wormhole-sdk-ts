@@ -3,8 +3,8 @@ import type { Network } from "@wormhole-foundation/sdk-connect";
 /** Package name of the Wormhole core bridge Daml package */
 export const CORE_PACKAGE_NAME = "wormhole-core";
 
-/** Package id of wormhole-core 0.14.0, the only version on the guardians' approved list */
-export const CORE_PACKAGE_ID = "019a56e725ea0f84f0a5de9aa48a07da7a056a4020c65276cc110f7a64e87e3a";
+/** Package id of wormhole-core 0.15.0, the only version on the guardians' approved list */
+export const CORE_PACKAGE_ID = "1c9e2ffadec1637c8f908688643948a71527a58c00a41964fb0ca650acfb0225";
 
 /**
  * The pinned wormhole-core package of a network. Guardians accept a publish under the current
@@ -73,8 +73,14 @@ export const HOLDINGS_MAX = 1000;
 /** Holdings selected as inputs of one transfer */
 export const INPUT_HOLDINGS_MAX = 16;
 
-/** Module and entity of the core replay trie node */
+/** Module and entity of an integrator replay trie node (consumer is not guardianGovernance) */
 export const CORE_REPLAY_NODE_TEMPLATE = "Wormhole.Core.Replay:ReplayNode";
+/**
+ * Module and entity of a guardianGovernance replay trie node: the claimed-roots tree, the core
+ * governance trie, the NTT governance tries and the NTT manager tries
+ */
+export const CORE_GUARDIAN_GOVERNANCE_REPLAY_NODE_TEMPLATE =
+  "Wormhole.Core.Replay:GuardianGovernanceReplayNode";
 
 /**
  * Base URL of the guardians' core disclosure service (`guardiand canton-disclosure-service`) per
