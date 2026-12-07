@@ -93,7 +93,9 @@ export class CantonLocalSigner<N extends Network, C extends CantonChains>
         if (!(err instanceof CantonLedgerError))
           throw new Error(
             `Canton submit of command ${commandId}: result unknown (${(err as Error).message}). ` +
-              `Submitting the same command id again is deduplicated by the participant.`,
+              `The participant deduplicates a resubmission under the same command id only within its deduplication period; ` +
+              `after that period, a resubmission can commit again. ` +
+              `Check the ledger for command id ${commandId} before you resubmit.`,
           );
         if (attempt >= this.maxAttempts || !tx.rebuild || !isInactiveContractError(err)) throw err;
         envelope = await tx.rebuild();

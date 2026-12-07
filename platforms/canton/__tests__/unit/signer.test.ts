@@ -174,9 +174,13 @@ describe("CantonLocalSigner", () => {
       "Canton",
       "publish",
     );
-    await expect(signer.signAndSend([tx])).rejects.toThrow(
-      /Canton submit of command publish-9: result unknown \(fetch failed\)/,
-    );
+    const error = await signer.signAndSend([tx]).catch((err: unknown) => err);
+    const message = (error as Error).message;
+    expect(message).toMatch(/Canton submit of command publish-9: result unknown \(fetch failed\)/);
+    expect(message).toMatch(/only within its deduplication period/);
+    expect(message).toMatch(/after that period, a resubmission can commit again/);
+    expect(message).toMatch(/Check the ledger for command id publish-9 before you resubmit/);
+    expect(message).not.toMatch(/is deduplicated by the participant\./);
   });
 
   it("rebuilds after a locked contract, which a transaction in flight is replacing", async () => {

@@ -98,8 +98,9 @@ export function canonicalJson(value: unknown): string {
 
 /**
  * A command id derived from the command content: the command, the actAs set and the
- * synchronizer. A resubmission of the same content gets the same id, so the ledger deduplicates
- * it. Callers that rebuild with fresh contract ids must keep the first id (CantonUnsignedTransaction
+ * synchronizer. A resubmission of the same content gets the same id, so the participant
+ * deduplicates it within its deduplication period; after that period, it can commit again.
+ * Callers that rebuild with fresh contract ids must keep the first id (CantonUnsignedTransaction
  * does), and callers that need deduplication across rebuilds should supply an id from their own
  * stable fields (a transfer nonce, a VAA digest).
  */
