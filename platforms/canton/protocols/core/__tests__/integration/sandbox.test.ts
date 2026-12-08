@@ -797,7 +797,7 @@ describeLedger("Canton core protocol on a ledger", () => {
 
     // D9 spike: does the participant reject a disclosed blob whose envelope or create argument
     // was altered? The outcomes are recorded in the fixture output.
-    it("D9: the ledger rejects altered disclosure blobs", async () => {
+    it("the ledger rejects altered disclosure blobs", async () => {
       const [realCoreState] = (await acsSource.core()).filter(
         (entry) => entry.role === "CoreState",
       );

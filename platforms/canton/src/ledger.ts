@@ -284,7 +284,8 @@ export function isInactiveContractError(err: unknown): boolean {
 /**
  * Ledger error codes that refuse a submission for good: interpretation, authorization and request
  * validation failures, and contracts that are archived or locked. Any other code, such as
- * SUBMISSION_ALREADY_IN_FLIGHT, DUPLICATE_COMMAND or a code added later, leaves the result unknown.
+ * SUBMISSION_ALREADY_IN_FLIGHT or a code added later, leaves the result unknown. DUPLICATE_COMMAND
+ * is not a refusal for good either: see isDuplicateCommandError.
  */
 const DEFINITE_REFUSAL_LEDGER_CODES: ReadonlySet<string> = new Set([
   "DAML_FAILURE",
@@ -318,6 +319,16 @@ export function isDefiniteLedgerRejection(err: unknown): boolean {
     err.code !== undefined &&
     DEFINITE_REFUSAL_LEDGER_CODES.has(err.code)
   );
+}
+
+/**
+ * True when the participant refused a submission as a duplicate (DUPLICATE_COMMAND, HTTP 409): a
+ * command with the same command id, submitters and user was accepted within the deduplication
+ * period. The verdict is definite, but it is not a failure of the command: the earlier submission
+ * committed, and this one did not commit again.
+ */
+export function isDuplicateCommandError(err: unknown): boolean {
+  return err instanceof CantonLedgerError && err.status === 409 && err.code === "DUPLICATE_COMMAND";
 }
 
 /** Error code of the JSON Ledger API when a list response would exceed the node's element limit */

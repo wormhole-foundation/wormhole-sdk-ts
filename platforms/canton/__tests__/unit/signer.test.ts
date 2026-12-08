@@ -203,9 +203,8 @@ describe("CantonLocalSigner", () => {
       { status: 503, json: { code: "SERVICE_NOT_RUNNING", cause: "unavailable" } },
       { status: 408, json: { code: "REQUEST_TIMEOUT", cause: "The request timed out" } },
       { status: 429, text: "slow down" },
-      // The same command id is in flight or was accepted earlier.
+      // The same command id is in flight.
       { status: 409, json: { code: "SUBMISSION_ALREADY_IN_FLIGHT", cause: "in flight" } },
-      { status: 409, json: { code: "DUPLICATE_COMMAND", cause: "duplicate" } },
       // An error code that is not on the list of definite refusals, and no code at all.
       { status: 400, json: { code: "SOME_NEW_CODE", cause: "?" } },
       { status: 400, text: "bad request" },
@@ -236,8 +235,10 @@ describe("CantonLocalSigner", () => {
     expect(requests).toHaveLength(answers.length);
   });
 
-  it("rethrows a definite refusal as the ledger error", async () => {
+  it("rethrows a definite refusal, and a duplicate command, as the ledger error", async () => {
     const answers = [
+      // An earlier submission under this command id was accepted: a known result.
+      { status: 409, json: { code: "DUPLICATE_COMMAND", cause: "duplicate" } },
       { status: 400, json: { code: "DAML_FAILURE", cause: "assertion failed" } },
       { status: 403, json: { code: "PERMISSION_DENIED", cause: "denied" } },
       { status: 404, json: { code: "CONTRACT_NOT_FOUND", cause: "not found" } },

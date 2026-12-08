@@ -6,6 +6,7 @@ import {
   checkCredentialUrl,
   fetchJsonBounded,
   isDefiniteLedgerRejection,
+  isDuplicateCommandError,
   isInactiveContractError,
   isListLimitError,
   isLoopbackHost,
@@ -620,6 +621,17 @@ describe("isDefiniteLedgerRejection", () => {
     expect(isDefiniteLedgerRejection(ledgerError(400, { code: "SOME_NEW_CODE" }))).toBe(false);
     expect(isDefiniteLedgerRejection(ledgerError(400))).toBe(false);
     expect(isDefiniteLedgerRejection(new Error("fetch failed"))).toBe(false);
+  });
+
+  it("a duplicate command is a verdict of its own: accepted earlier, not committed again", () => {
+    const duplicate = ledgerError(409, { code: "DUPLICATE_COMMAND" });
+    expect(isDuplicateCommandError(duplicate)).toBe(true);
+    expect(isDefiniteLedgerRejection(duplicate)).toBe(false);
+    expect(
+      isDuplicateCommandError(ledgerError(409, { code: "SUBMISSION_ALREADY_IN_FLIGHT" })),
+    ).toBe(false);
+    expect(isDuplicateCommandError(ledgerError(504, { code: "DUPLICATE_COMMAND" }))).toBe(false);
+    expect(isDuplicateCommandError(new Error("DUPLICATE_COMMAND"))).toBe(false);
   });
 });
 

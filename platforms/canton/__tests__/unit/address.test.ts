@@ -17,7 +17,7 @@ const ALICE = `alice::${FINGERPRINT}`;
 const ADMIN = `token-admin::${FINGERPRINT}`;
 
 describe("address derivations", () => {
-  // D1 vector (docs/wh-sdk-canton.md, decision D1).
+  // Reference vector of the party address derivation.
   it("party hash: vector-recipient::1220deadbeef", () => {
     expect(encoding.hex.encode(partyAddress("vector-recipient::1220deadbeef"))).toBe(
       "4c3feac3d35c3b4bcd02a9b3faa309c8ed0b33163e2161908f691980319f7947",

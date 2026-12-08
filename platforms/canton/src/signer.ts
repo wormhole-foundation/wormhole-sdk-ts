@@ -10,6 +10,7 @@ import {
   CantonLedgerError,
   CantonTokenProviderError,
   isDefiniteLedgerRejection,
+  isDuplicateCommandError,
   isInactiveContractError,
 } from "./ledger.js";
 import type { CantonChains } from "./types.js";
@@ -34,9 +35,9 @@ export interface CantonLocalSignerOptions {
 /**
  * A submission whose result is unknown: the command may have committed, or may still commit.
  * There was no answer (a timeout, a network failure, an unreadable response), or the answer was
- * not a definite refusal (see isDefiniteLedgerRejection: an HTTP 5xx, 408 or 429, or an error code
- * that does not settle the result). `cause` is the underlying error; for an HTTP answer it is the
- * CantonLedgerError.
+ * neither a definite refusal nor a duplicate (see isDefiniteLedgerRejection: an HTTP 5xx, 408 or
+ * 429, or an error code that does not settle the result). `cause` is the underlying error; for an
+ * HTTP answer it is the CantonLedgerError.
  */
 export class CantonSubmitResultUnknownError extends Error {
   constructor(
@@ -65,11 +66,12 @@ function sleep(milliseconds: number): Promise<void> {
  * rights for the party authorises the submission. Each transaction goes through submit-and-wait;
  * the result is the update id. When the ledger reports an inactive or locked contract and the
  * transaction has a rebuild function, the signer waits, rebuilds it with fresh contract ids and
- * resubmits it under the first command id, a bounded number of times. A definite refusal of the
- * ledger is rethrown as its CantonLedgerError. A failure that leaves the result open (no answer,
- * or an answer that is not a definite refusal, such as HTTP 504) is a
- * CantonSubmitResultUnknownError. A token provider failure (CantonTokenProviderError) and an
- * error thrown by onTransaction are rethrown as they are.
+ * resubmits it under the first command id, a bounded number of times. A definite verdict of the
+ * ledger is rethrown as its CantonLedgerError: a refusal for good, or DUPLICATE_COMMAND, which
+ * says that an earlier submission under this command id was accepted (isDuplicateCommandError).
+ * A failure that leaves the result open (no answer, or an answer that is not such a verdict, such
+ * as HTTP 504) is a CantonSubmitResultUnknownError. A token provider failure
+ * (CantonTokenProviderError) and an error thrown by onTransaction are rethrown as they are.
  */
 export class CantonLocalSigner<N extends Network, C extends CantonChains>
   implements SignAndSendSigner<N, C>
@@ -149,6 +151,9 @@ export class CantonLocalSigner<N extends Network, C extends CantonChains>
         }
         // A definite refusal: the command did not and will not commit.
         if (isDefiniteLedgerRejection(err)) throw err;
+        // A duplicate: an earlier submission under this command id was accepted, and this one
+        // did not commit again. The result is known, so the caller gets the ledger's own error.
+        if (isDuplicateCommandError(err)) throw err;
         // No answer (timeout, network failure, unreadable response), or an answer that does not
         // settle the result (HTTP 5xx, 408, 429, an unlisted error code): the command may have
         // committed, or may still commit.
