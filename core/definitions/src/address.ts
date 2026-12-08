@@ -122,5 +122,13 @@ export function toUniversal<C extends Chain>(
   address: string | Uint8Array,
 ): UniversalAddress {
   const platform: Platform = chainToPlatform.get(chain)!;
-  return new UniversalAddress(address, platformToAddressFormat.get(platform)!);
+  const format = platformToAddressFormat.get(platform)!;
+  // A string that is not in the platform's universal format can still be a native address whose
+  // universal form the native address class derives (a Canton party id is hashed). Such a string
+  // was an error before, so no accepted input changes its result.
+  if (typeof address === "string" && !UniversalAddress.isValidAddress(address, format)) {
+    const nativeCtr = nativeFactory.get(platform);
+    if (nativeCtr) return new nativeCtr(address).toUniversalAddress();
+  }
+  return new UniversalAddress(address, format);
 }

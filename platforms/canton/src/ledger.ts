@@ -2,6 +2,7 @@
 // each call, not state of the client.
 import type { DisclosureSource } from "./disclosure.js";
 import { parseCantonPartyId } from "./types.js";
+import type { CorePackageIds } from "./constants.js";
 import {
   DAML_DECIMAL_SCALE,
   LEDGER_REQUEST_MAX_ATTEMPTS,
@@ -115,6 +116,29 @@ export function errorBodyExcerpt(text: string): string {
   return text.length > 200 ? `${text.slice(0, 200)}...` : text;
 }
 
+const LOOPBACK_HOST = /^(?:localhost|.+\.localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i;
+
+/** True for localhost, a *.localhost name, 127.0.0.0/8 and [::1] */
+export function isLoopbackHost(hostname: string): boolean {
+  return LOOPBACK_HOST.test(hostname);
+}
+
+/**
+ * Checks the URL of an endpoint that receives a credential (a bearer token, a client secret).
+ * It must be https; plain http is accepted for a loopback host, and for any host when the caller
+ * allows it (a local network or a devnet without TLS).
+ */
+export function checkCredentialUrl(url: URL, what: string, allowInsecureHttp = false): void {
+  if (url.protocol === "https:") return;
+  if (url.protocol !== "http:")
+    throw new Error(`${what} must be http or https, got ${url.protocol}`);
+  if (allowInsecureHttp || isLoopbackHost(url.hostname)) return;
+  throw new Error(
+    `${what} ${url.origin} is plain http, which would send a credential unencrypted; ` +
+      `use https, or set allowInsecureHttp for a network without TLS`,
+  );
+}
+
 /** A token provider that always returns the same token */
 export function staticTokenProvider(token: string): TokenProvider {
   if (token.length === 0) throw new Error("The static token is empty");
@@ -131,6 +155,11 @@ export interface OAuthClientCredentialsOptions {
   defaultLifetimeSeconds?: number;
   /** A token is renewed this many milliseconds before it expires (default 30 000) */
   expiryMarginMs?: number;
+  /**
+   * Accept a plain http token URL on a host that is not loopback. The client secret is then sent
+   * unencrypted; only for a local network or a devnet without TLS.
+   */
+  allowInsecureHttp?: boolean;
   fetch?: FetchFunction;
   bounds?: HttpBounds;
   /** Clock in milliseconds; tests inject one */
@@ -142,6 +171,7 @@ export function oauthClientCredentialsTokenProvider(
   options: OAuthClientCredentialsOptions,
 ): TokenProvider {
   const tokenUrl = new URL(options.tokenUrl);
+  checkCredentialUrl(tokenUrl, "The OAuth token URL", options.allowInsecureHttp);
   const now = options.now ?? (() => Date.now());
   const defaultLifetimeSeconds = options.defaultLifetimeSeconds ?? 300;
   const expiryMarginMs = options.expiryMarginMs ?? 30_000;
@@ -249,6 +279,69 @@ export function isInactiveContractError(err: unknown): boolean {
     return INACTIVE_CONTRACT_PATTERN.test(err.body);
   }
   return err instanceof Error && INACTIVE_CONTRACT_PATTERN.test(err.message);
+}
+
+/**
+ * Ledger error codes that refuse a submission for good: interpretation, authorization and request
+ * validation failures, and contracts that are archived or locked. Any other code, such as
+ * SUBMISSION_ALREADY_IN_FLIGHT, DUPLICATE_COMMAND or a code added later, leaves the result unknown.
+ */
+const DEFINITE_REFUSAL_LEDGER_CODES: ReadonlySet<string> = new Set([
+  "DAML_FAILURE",
+  "DAML_AUTHORIZATION_ERROR",
+  "CONTRACT_NOT_FOUND",
+  "LOCAL_VERDICT_INACTIVE_CONTRACTS",
+  "LOCAL_VERDICT_LOCKED_CONTRACTS",
+  "INVALID_ARGUMENT",
+  "INVALID_FIELD",
+  "MISSING_FIELD",
+  "PERMISSION_DENIED",
+]);
+
+/**
+ * True when the answer to a submission is a definite refusal, so the command did not and will not
+ * commit: HTTP 401 (the token was refused before the command was read), or a 4xx status other
+ * than 408 and 429 with a code in the list of definite refusals. Every other failed answer leaves
+ * the result unknown: a 5xx or a 408 can come from the participant or from a proxy while the
+ * command still commits (the JSON Ledger API answers 408 when its own request timeout passes, 504
+ * for DEADLINE_EXCEEDED and 503 for UNAVAILABLE), a 429 is a refusal to answer, and a body with no
+ * error code is not the participant's verdict.
+ */
+export function isDefiniteLedgerRejection(err: unknown): boolean {
+  if (!(err instanceof CantonLedgerError)) return false;
+  if (err.status === 401) return true;
+  return (
+    err.status >= 400 &&
+    err.status <= 499 &&
+    err.status !== 408 &&
+    err.status !== 429 &&
+    err.code !== undefined &&
+    DEFINITE_REFUSAL_LEDGER_CODES.has(err.code)
+  );
+}
+
+/** Error code of the JSON Ledger API when a list response would exceed the node's element limit */
+export const LIST_LIMIT_ERROR_CODE = "JSON_API_MAXIMUM_LIST_ELEMENTS_NUMBER_REACHED";
+
+/**
+ * True when the participant refused a list request because the result has more elements than its
+ * `http-list-max-elements-limit` (default 200). The JSON Ledger API answers HTTP 413; it returns
+ * no partial list.
+ */
+export function isListLimitError(err: unknown): boolean {
+  return err instanceof CantonLedgerError && err.code === LIST_LIMIT_ERROR_CODE;
+}
+
+/** Rethrows a list-limit refusal of an active-contracts request with what the caller can do */
+function rethrowActiveContractsError(err: unknown, party: string): never {
+  if (isListLimitError(err))
+    throw new Error(
+      `${party} sees more active contracts of this filter than the participant returns in one ` +
+        `response (http-list-max-elements-limit, default 200). Reduce the number of contracts ` +
+        `(for holdings: merge them), or raise the limit of the participant.`,
+      { cause: err },
+    );
+  throw err;
 }
 
 /** JSON Ledger API value: the JSON encoding of a Daml value (see codec.ts) */
@@ -415,6 +508,12 @@ export interface CantonLedgerClientOptions {
   baseUrl: string | URL;
   /** Bearer token source; no Authorization header is sent without one */
   tokenProvider?: TokenProvider;
+  /**
+   * Accept a plain http base URL on a host that is not loopback while a token provider is set.
+   * The bearer token is then sent unencrypted; only for a local network or a devnet without TLS.
+   * CantonPlatform sets it for Devnet.
+   */
+  allowInsecureHttp?: boolean;
   fetch?: FetchFunction;
   /** Bounds of read requests */
   bounds?: HttpBounds;
@@ -439,6 +538,11 @@ export interface CantonLedgerClientOptions {
    * CanReadAsAnyParty right.
    */
   readAs?: readonly string[];
+  /**
+   * Pinned wormhole-core package ids that the core protocol client built on this connection uses
+   * (CantonPlatformOptions.corePackageIds), for a network that has no entry in corePackageIds.
+   */
+  corePackageIds?: CorePackageIds;
 }
 
 /** Checks a token decimals value: an integer from 0 to the 10 decimals of a Daml Decimal */
@@ -459,6 +563,8 @@ export class CantonLedgerClient {
   readonly instrumentDecimals: Readonly<Record<string, number>>;
   /** See CantonLedgerClientOptions.readAs */
   readonly readAs: readonly string[] | undefined;
+  /** See CantonLedgerClientOptions.corePackageIds */
+  readonly corePackageIds: CorePackageIds | undefined;
   private readonly tokenProvider: TokenProvider | undefined;
   private readonly fetchFunction: FetchFunction | undefined;
   private readonly bounds: HttpBounds;
@@ -468,6 +574,9 @@ export class CantonLedgerClient {
     const baseUrl = new URL(options.baseUrl);
     if (baseUrl.protocol !== "http:" && baseUrl.protocol !== "https:")
       throw new Error(`The JSON Ledger API URL must be http or https, got ${baseUrl.protocol}`);
+    // Without a token provider the client sends no credential.
+    if (options.tokenProvider)
+      checkCredentialUrl(baseUrl, "The JSON Ledger API URL", options.allowInsecureHttp);
     // Keep a path prefix such as https://host/api/json-api: relative paths append to it.
     if (!baseUrl.pathname.endsWith("/")) baseUrl.pathname = `${baseUrl.pathname}/`;
     this.baseUrl = baseUrl;
@@ -481,6 +590,7 @@ export class CantonLedgerClient {
     this.readAs = options.readAs
       ? Object.freeze(options.readAs.map((party) => parseCantonPartyId(party)))
       : undefined;
+    this.corePackageIds = options.corePackageIds;
     this.tokenProvider = options.tokenProvider;
     this.fetchFunction = options.fetch;
     this.bounds = options.bounds ?? DEFAULT_HTTP_BOUNDS;
@@ -561,25 +671,42 @@ export class CantonLedgerClient {
     });
   }
 
-  /** POST /v2/state/active-contracts: the contracts of the filter that the party sees */
+  /**
+   * POST /v2/state/active-contracts: the unparsed response for the contracts of the filter that
+   * the party sees. The endpoint has no paging: when the result has more elements than the
+   * participant's `http-list-max-elements-limit` (default 200), the participant refuses the
+   * request, and this method throws an error that says so. It never returns a partial list.
+   */
+  async activeContractsResponse(
+    party: string,
+    filter: ContractFilter,
+    options: ActiveContractsOptions = {},
+  ): Promise<unknown> {
+    const activeAtOffset = options.activeAtOffset ?? (await this.ledgerEnd());
+    try {
+      return await this.request("POST", "/v2/state/active-contracts", {
+        eventFormat: {
+          filtersByParty: {
+            [party]: {
+              cumulative: cumulativeFilter(filter, options.includeCreatedEventBlob ?? false),
+            },
+          },
+          verbose: false,
+        },
+        activeAtOffset,
+      });
+    } catch (err) {
+      rethrowActiveContractsError(err, party);
+    }
+  }
+
+  /** The contracts of the filter that the party sees (see activeContractsResponse for the limit) */
   async activeContracts(
     party: string,
     filter: ContractFilter,
     options: ActiveContractsOptions = {},
   ): Promise<ActiveContract[]> {
-    const activeAtOffset = options.activeAtOffset ?? (await this.ledgerEnd());
-    const response = await this.request("POST", "/v2/state/active-contracts", {
-      eventFormat: {
-        filtersByParty: {
-          [party]: {
-            cumulative: cumulativeFilter(filter, options.includeCreatedEventBlob ?? false),
-          },
-        },
-        verbose: false,
-      },
-      activeAtOffset,
-    });
-    return parseActiveContracts(response);
+    return parseActiveContracts(await this.activeContractsResponse(party, filter, options));
   }
 
   /** POST /v2/updates/update-by-id: the transaction, as the readers see it */

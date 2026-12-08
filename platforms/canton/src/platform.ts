@@ -20,6 +20,7 @@ import {
 } from "@wormhole-foundation/sdk-connect";
 import { CantonAddress } from "./address.js";
 import { CantonChain } from "./chain.js";
+import type { CorePackageIds } from "./constants.js";
 import { DAML_DECIMAL_SCALE, coreDisclosureServiceUrls } from "./constants.js";
 import type { DisclosureSource } from "./disclosure.js";
 import { GuardianDisclosureSource } from "./disclosure.js";
@@ -55,6 +56,17 @@ export interface CantonPlatformOptions {
    * needs a token with the CanReadAsAnyParty right.
    */
   readAs?: readonly string[];
+  /**
+   * Pinned wormhole-core package ids, for a network that has no entry in corePackageIds. The core
+   * protocol client built from this platform (chain.getWormholeCore(), chain.parseTransaction)
+   * uses them.
+   */
+  corePackageIds?: CorePackageIds;
+  /**
+   * Accept a plain http JSON Ledger API URL on a host that is not loopback although a bearer
+   * token is sent to it. Default: true on Devnet, false on Testnet and Mainnet.
+   */
+  allowInsecureHttp?: boolean;
   fetch?: FetchFunction;
 }
 
@@ -68,8 +80,8 @@ function bearerToken(headers: Record<string, string> | undefined): string | unde
   return match ? match[1] : undefined;
 }
 
-function notImplemented(method: string, milestone: string): Error {
-  return new Error(`CantonPlatform.${method} is not implemented yet (${milestone})`);
+function notImplemented(method: string, missing: string): Error {
+  return new Error(`CantonPlatform.${method} is not implemented yet: it needs ${missing}`);
 }
 
 /**
@@ -134,6 +146,8 @@ export class CantonPlatform<N extends Network>
         ? { instrumentDecimals: this.options.instrumentDecimals }
         : {}),
       ...(this.options.readAs ? { readAs: this.options.readAs } : {}),
+      ...(this.options.corePackageIds ? { corePackageIds: this.options.corePackageIds } : {}),
+      allowInsecureHttp: this.options.allowInsecureHttp ?? this.network === "Devnet",
       ...(this.options.tokenProvider
         ? { tokenProvider: this.options.tokenProvider }
         : token
@@ -159,7 +173,7 @@ export class CantonPlatform<N extends Network>
     _network: N,
     _chain: C,
   ): TokenId<C> {
-    throw notImplemented("nativeTokenId", "milestone M5: the Canton Coin instrument");
+    throw notImplemented("nativeTokenId", "the Canton Coin instrument");
   }
 
   static isNativeTokenId<N extends Network, C extends CantonChains>(
@@ -167,7 +181,7 @@ export class CantonPlatform<N extends Network>
     _chain: C,
     _tokenId: TokenId<C>,
   ): boolean {
-    throw notImplemented("isNativeTokenId", "milestone M5: the Canton Coin instrument");
+    throw notImplemented("isNativeTokenId", "the Canton Coin instrument");
   }
 
   /**
@@ -200,10 +214,7 @@ export class CantonPlatform<N extends Network>
     token: TokenAddress<C>,
   ): Promise<bigint | null> {
     if (isNative(token))
-      throw notImplemented(
-        "getBalance of the native token",
-        "milestone M5: the Canton Coin instrument",
-      );
+      throw notImplemented("getBalance of the native token", "the Canton Coin instrument");
     const instrument = new CantonAddress(token.toString()).toInstrument();
     const owner = new CantonAddress(walletAddr).toParty();
     const tokenDecimals = await CantonPlatform.getDecimals(network, chain, rpc, token);
@@ -226,7 +237,7 @@ export class CantonPlatform<N extends Network>
     _rpc: CantonLedgerClient,
     _stxns: SignedTx[],
   ): Promise<TxHash[]> {
-    throw notImplemented("sendWait", "milestone M4: external-party execution");
+    throw notImplemented("sendWait", "external-party execution");
   }
 
   /** The network of a synchronizer id, physical or logical, through the native chain ids */
@@ -267,4 +278,21 @@ export class CantonPlatform<N extends Network>
       );
     return [...known.values()][0]!;
   }
+}
+
+/**
+ * A CantonPlatform class with these options bound. It is for code that constructs the platform as
+ * `new Platform(network, config)` and so cannot pass CantonPlatformOptions, as the Wormhole class
+ * does. Options passed to the constructor override the bound ones.
+ */
+export function cantonPlatformWithOptions(options: CantonPlatformOptions): typeof CantonPlatform {
+  return class CantonPlatformWithOptions<N extends Network> extends CantonPlatform<N> {
+    constructor(
+      network: N,
+      config?: ChainsConfig<N, CantonPlatformType>,
+      overrides: CantonPlatformOptions = {},
+    ) {
+      super(network, config, { ...options, ...overrides });
+    }
+  };
 }

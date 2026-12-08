@@ -4,9 +4,14 @@ import type {
   TxHash,
   UnsignedTransaction,
 } from "@wormhole-foundation/sdk-connect";
-import { SUBMIT_MAX_ATTEMPTS } from "./constants.js";
+import { SUBMIT_MAX_ATTEMPTS, SUBMIT_REBUILD_DELAY_MS } from "./constants.js";
 import type { CantonLedgerClient, JsTransaction } from "./ledger.js";
-import { CantonLedgerError, CantonTokenProviderError, isInactiveContractError } from "./ledger.js";
+import {
+  CantonLedgerError,
+  CantonTokenProviderError,
+  isDefiniteLedgerRejection,
+  isInactiveContractError,
+} from "./ledger.js";
 import type { CantonChains } from "./types.js";
 import { _platform, parseCantonPartyId } from "./types.js";
 import type { CantonCommandEnvelope, CantonUnsignedTransaction } from "./unsignedTransaction.js";
@@ -15,6 +20,11 @@ import { checkCommandEnvelope } from "./unsignedTransaction.js";
 export interface CantonLocalSignerOptions {
   /** Submissions of one transaction, rebuilds included (default 3) */
   maxAttempts?: number;
+  /**
+   * Milliseconds to wait before the first rebuild (default 1000); the n-th rebuild waits n times
+   * as long. 0 rebuilds at once.
+   */
+  rebuildDelayMs?: number;
   /** User id for a token that is not a user token; set on envelopes that have none */
   userId?: string;
   /** Called with each committed transaction, e.g. to read choice results */
@@ -22,18 +32,50 @@ export interface CantonLocalSignerOptions {
 }
 
 /**
+ * A submission whose result is unknown: the command may have committed, or may still commit.
+ * There was no answer (a timeout, a network failure, an unreadable response), or the answer was
+ * not a definite refusal (see isDefiniteLedgerRejection: an HTTP 5xx, 408 or 429, or an error code
+ * that does not settle the result). `cause` is the underlying error; for an HTTP answer it is the
+ * CantonLedgerError.
+ */
+export class CantonSubmitResultUnknownError extends Error {
+  constructor(
+    readonly commandId: string,
+    cause: unknown,
+  ) {
+    super(
+      `Canton submit of command ${commandId}: result unknown (${
+        cause instanceof Error ? cause.message : String(cause)
+      }). ` +
+        `The participant deduplicates a resubmission under the same command id only within its deduplication period; ` +
+        `after that period, a resubmission can commit again. ` +
+        `Check the ledger for command id ${commandId} before you resubmit.`,
+      { cause },
+    );
+    this.name = "CantonSubmitResultUnknownError";
+  }
+}
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+/**
  * Signer for a party local to the participant: the participant signs, and a token with actAs
  * rights for the party authorises the submission. Each transaction goes through submit-and-wait;
  * the result is the update id. When the ledger reports an inactive or locked contract and the
- * transaction has a rebuild function, the signer rebuilds it with fresh contract ids and
- * resubmits it under the first command id, a bounded number of times. A failure with no answer
- * of the ledger is reported as "result unknown"; a token provider failure
- * (CantonTokenProviderError) and an error thrown by onTransaction are rethrown as they are.
+ * transaction has a rebuild function, the signer waits, rebuilds it with fresh contract ids and
+ * resubmits it under the first command id, a bounded number of times. A definite refusal of the
+ * ledger is rethrown as its CantonLedgerError. A failure that leaves the result open (no answer,
+ * or an answer that is not a definite refusal, such as HTTP 504) is a
+ * CantonSubmitResultUnknownError. A token provider failure (CantonTokenProviderError) and an
+ * error thrown by onTransaction are rethrown as they are.
  */
 export class CantonLocalSigner<N extends Network, C extends CantonChains>
   implements SignAndSendSigner<N, C>
 {
   private readonly maxAttempts: number;
+  private readonly rebuildDelayMs: number;
 
   constructor(
     private readonly _chain: C,
@@ -45,6 +87,9 @@ export class CantonLocalSigner<N extends Network, C extends CantonChains>
     this.maxAttempts = _options.maxAttempts ?? SUBMIT_MAX_ATTEMPTS;
     if (!Number.isInteger(this.maxAttempts) || this.maxAttempts < 1)
       throw new Error(`maxAttempts must be a positive integer, got ${this.maxAttempts}`);
+    this.rebuildDelayMs = _options.rebuildDelayMs ?? SUBMIT_REBUILD_DELAY_MS;
+    if (!Number.isFinite(this.rebuildDelayMs) || this.rebuildDelayMs < 0)
+      throw new Error(`rebuildDelayMs must not be negative, got ${this.rebuildDelayMs}`);
   }
 
   chain(): C {
@@ -88,19 +133,26 @@ export class CantonLocalSigner<N extends Network, C extends CantonChains>
       } catch (err) {
         // The token provider failed before the request was sent: nothing was submitted.
         if (err instanceof CantonTokenProviderError) throw err;
-        // No answer of the ledger (timeout, network failure, unreadable response): the command
-        // may or may not have committed.
-        if (!(err instanceof CantonLedgerError))
-          throw new Error(
-            `Canton submit of command ${commandId}: result unknown (${(err as Error).message}). ` +
-              `The participant deduplicates a resubmission under the same command id only within its deduplication period; ` +
-              `after that period, a resubmission can commit again. ` +
-              `Check the ledger for command id ${commandId} before you resubmit.`,
-          );
-        if (attempt >= this.maxAttempts || !tx.rebuild || !isInactiveContractError(err)) throw err;
-        envelope = await tx.rebuild();
-        this.checkEnvelope(envelope);
-        continue;
+        // An inactive or locked contract: the command did not commit. A rebuild resolves the
+        // successor; the wait gives it time to reach the source of the rebuild, so the attempts
+        // are not spent on the contract id that was just rejected.
+        if (
+          err instanceof CantonLedgerError &&
+          isInactiveContractError(err) &&
+          tx.rebuild &&
+          attempt < this.maxAttempts
+        ) {
+          if (this.rebuildDelayMs > 0) await sleep(this.rebuildDelayMs * attempt);
+          envelope = await tx.rebuild();
+          this.checkEnvelope(envelope);
+          continue;
+        }
+        // A definite refusal: the command did not and will not commit.
+        if (isDefiniteLedgerRejection(err)) throw err;
+        // No answer (timeout, network failure, unreadable response), or an answer that does not
+        // settle the result (HTTP 5xx, 408, 429, an unlisted error code): the command may have
+        // committed, or may still commit.
+        throw new CantonSubmitResultUnknownError(commandId, err);
       }
       // Outside the try: the transaction is committed, so an error of the callback is the
       // callback's own and not an unknown result of the submission.

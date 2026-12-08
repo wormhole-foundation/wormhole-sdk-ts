@@ -1,4 +1,4 @@
-// Trust anchor checks of disclosed contracts (plan 5.7). The configured guardianGovernance party
+// Trust anchor checks of disclosed contracts. The configured guardianGovernance party
 // is the root of trust: anyone can create a CoreState signed by parties they control, and whoever
 // controls a disclosure response chooses which one the SDK uses.
 import { readCreatedEventBlob } from "./blob.js";
@@ -14,8 +14,8 @@ export interface AnchorPolicy {
 }
 
 /**
- * How the signatory requirement is checked. The blob envelope check is the primary strategy
- * (D9); a strategy that confirms guardianGovernance with a ledger transaction can replace it.
+ * How the signatory requirement is checked. The blob envelope check is the primary strategy; a
+ * strategy that confirms guardianGovernance with a ledger transaction can replace it.
  */
 export interface AnchorStrategy {
   checkSignatory(contract: DisclosedContract, requiredSignatory: string): Promise<void>;

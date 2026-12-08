@@ -3,8 +3,12 @@ import {
   CantonLedgerClient,
   CantonLedgerError,
   CantonTokenProviderError,
+  checkCredentialUrl,
   fetchJsonBounded,
+  isDefiniteLedgerRejection,
   isInactiveContractError,
+  isListLimitError,
+  isLoopbackHost,
   oauthClientCredentialsTokenProvider,
   parseActiveContracts,
   staticTokenProvider,
@@ -64,12 +68,12 @@ function tokenCounter() {
 
 describe("fetchJsonBounded", () => {
   it("parses a JSON body and returns non-JSON as text", async () => {
-    const ok = await fetchJsonBounded("http://ledger/ok", { method: "GET" }, undefined, async () =>
+    const ok = await fetchJsonBounded("https://ledger/ok", { method: "GET" }, undefined, async () =>
       Response.json({ answer: 42 }),
     );
     expect(ok).toEqual({ status: 200, text: '{"answer":42}', json: { answer: 42 } });
     const plain = await fetchJsonBounded(
-      "http://ledger/x",
+      "https://ledger/x",
       {},
       undefined,
       async () => new Response("plain", { status: 400 }),
@@ -89,7 +93,7 @@ describe("fetchJsonBounded", () => {
       });
     await expect(
       fetchJsonBounded(
-        "http://ledger/big",
+        "https://ledger/big",
         {},
         { timeoutMs: 1000, maxBytes: 2047 },
         async () => new Response(stream()),
@@ -97,7 +101,7 @@ describe("fetchJsonBounded", () => {
     ).rejects.toThrow(/larger than 2047/);
     await expect(
       fetchJsonBounded(
-        "http://ledger/big",
+        "https://ledger/big",
         {},
         { timeoutMs: 1000, maxBytes: 100 },
         async () => new Response("x".repeat(200), { headers: { "content-length": "200" } }),
@@ -110,18 +114,18 @@ describe("fetchJsonBounded", () => {
     const started = Date.now();
     await expect(
       fetchJsonBounded(
-        "http://ledger/hang?secret=1",
+        "https://ledger/hang?secret=1",
         { method: "POST" },
         { timeoutMs: 50, maxBytes: 10 },
         fetchFunction,
       ),
-    ).rejects.toThrow("POST http://ledger/hang timed out after 50 ms");
+    ).rejects.toThrow("POST https://ledger/hang timed out after 50 ms");
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it("refuses non-positive bounds", async () => {
     await expect(
-      fetchJsonBounded("http://ledger/", {}, { timeoutMs: 0, maxBytes: 1 }),
+      fetchJsonBounded("https://ledger/", {}, { timeoutMs: 0, maxBytes: 1 }),
     ).rejects.toThrow(/positive/);
   });
 });
@@ -206,7 +210,7 @@ describe("CantonLedgerClient", () => {
 
   it("ledger end: rejects a response without a valid offset", async () => {
     const { fetchFunction } = mockFetch({ "/v2/state/ledger-end": [{ json: { offset: "7" } }] });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     await expect(client.ledgerEnd()).rejects.toThrow(/no valid offset/);
   });
 
@@ -216,7 +220,7 @@ describe("CantonLedgerClient", () => {
     });
     const { provider, calls } = tokenCounter();
     const client = new CantonLedgerClient({
-      baseUrl: "http://ledger",
+      baseUrl: "https://ledger",
       tokenProvider: provider,
       fetch: fetchFunction,
     });
@@ -233,7 +237,7 @@ describe("CantonLedgerClient", () => {
       "/v2/state/ledger-end": [{ status: 401 }, { status: 401 }, { json: { offset: 1 } }],
     });
     const client = new CantonLedgerClient({
-      baseUrl: "http://ledger",
+      baseUrl: "https://ledger",
       tokenProvider: tokenCounter().provider,
       fetch: fetchFunction,
     });
@@ -249,7 +253,7 @@ describe("CantonLedgerClient", () => {
     });
     const cause = new Error("OAuth token request to auth.example failed with HTTP 500");
     const client = new CantonLedgerClient({
-      baseUrl: "http://ledger",
+      baseUrl: "https://ledger",
       tokenProvider: async () => {
         throw cause;
       },
@@ -266,21 +270,21 @@ describe("CantonLedgerClient", () => {
 
   it("keeps the reading parties of its options, and checks them", () => {
     const party = `reader::1220${"ab".repeat(32)}`;
-    expect(new CantonLedgerClient({ baseUrl: "http://ledger" }).readAs).toBeUndefined();
-    expect(new CantonLedgerClient({ baseUrl: "http://ledger", readAs: [party] }).readAs).toEqual([
+    expect(new CantonLedgerClient({ baseUrl: "https://ledger" }).readAs).toBeUndefined();
+    expect(new CantonLedgerClient({ baseUrl: "https://ledger", readAs: [party] }).readAs).toEqual([
       party,
     ]);
-    expect(() => new CantonLedgerClient({ baseUrl: "http://ledger", readAs: [] })).toThrow(
+    expect(() => new CantonLedgerClient({ baseUrl: "https://ledger", readAs: [] })).toThrow(
       /readAs is empty/,
     );
     expect(
-      () => new CantonLedgerClient({ baseUrl: "http://ledger", readAs: ["not-a-party"] }),
+      () => new CantonLedgerClient({ baseUrl: "https://ledger", readAs: ["not-a-party"] }),
     ).toThrow(/party id/);
   });
 
   it("without a token provider: no Authorization header and no retry", async () => {
     const { fetchFunction, requests } = mockFetch({ "/v2/state/ledger-end": [{ status: 401 }] });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     await expect(client.ledgerEnd()).rejects.toThrow(/HTTP 401/);
     expect(requests).toHaveLength(1);
     expect(requests[0]!.headers["Authorization"]).toBeUndefined();
@@ -303,7 +307,7 @@ describe("CantonLedgerClient", () => {
         { json: {} },
       ],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     expect(await client.connectedSynchronizers(PARTY)).toEqual([
       {
         synchronizerAlias: "global",
@@ -341,7 +345,7 @@ describe("CantonLedgerClient", () => {
         },
       ],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     const contracts = await client.activeContracts(
       PARTY,
       { kind: "templates", templateIds: ["#wormhole-core:Wormhole.Core.State:CoreState"] },
@@ -379,7 +383,7 @@ describe("CantonLedgerClient", () => {
     const { fetchFunction, requests } = mockFetch({
       "/v2/state/active-contracts": [{ json: [] }, { json: [] }],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     await client.activeContracts(PARTY, { kind: "wildcard" }, { activeAtOffset: 5 });
     await client.activeContracts(
       PARTY,
@@ -433,7 +437,7 @@ describe("CantonLedgerClient", () => {
         { json: { update: { Reassignment: { value: {} } } } },
       ],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     expect(await client.transactionById(transaction.updateId, [PARTY])).toEqual(transaction);
     expect(requests[0]!.body).toEqual({
       updateId: transaction.updateId,
@@ -451,7 +455,7 @@ describe("CantonLedgerClient", () => {
     const { fetchFunction, requests } = mockFetch({
       "/v2/updates/update-by-id": [{ json: { update: { Transaction: { value: transaction } } } }],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     await client.transactionById(transaction.updateId, { anyParty: true });
     const eventFormat = (requests[0]!.body as any).updateFormat.includeTransactions.eventFormat;
     expect(eventFormat.filtersByParty).toBeUndefined();
@@ -470,7 +474,7 @@ describe("CantonLedgerClient", () => {
         { json: { transaction: { events: [] } } },
       ],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     const commands = { commands: [], commandId: "c1", actAs: [PARTY] };
     expect((await client.submitAndWaitForTransaction(commands)).updateId).toBe("1220ff");
     expect(requests[0]!.body).toEqual({
@@ -486,7 +490,7 @@ describe("CantonLedgerClient", () => {
       "/v2/state/ledger-end": ["hang"],
     });
     const client = new CantonLedgerClient({
-      baseUrl: "http://ledger",
+      baseUrl: "https://ledger",
       fetch: fetchFunction,
       bounds: { timeoutMs: 30, maxBytes: 1000 },
       submitTimeoutMs: 60,
@@ -504,7 +508,7 @@ describe("CantonLedgerClient", () => {
         { json: { transaction: { updateId: "1220aa", events: [] } } },
       ],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     expect(await client.prepareSubmission({ commandId: "c" })).toEqual({
       preparedTransactionHash: "AA==",
     });
@@ -531,7 +535,7 @@ describe("CantonLedgerClient", () => {
         },
       ],
     });
-    const client = new CantonLedgerClient({ baseUrl: "http://ledger", fetch: fetchFunction });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
     const error = await client
       .submitAndWaitForTransaction({ actAs: [PARTY] })
       .catch((err: unknown) => err);
@@ -578,5 +582,119 @@ describe("isInactiveContractError", () => {
     ["CONTRACT_NOT_FOUND", false],
   ])("%#", (error, expected) => {
     expect(isInactiveContractError(error)).toBe(expected);
+  });
+});
+
+describe("isDefiniteLedgerRejection", () => {
+  const ledgerError = (status: number, json?: unknown) =>
+    new CantonLedgerError("POST", "/v2/commands/x", status, JSON.stringify(json ?? ""), json);
+
+  it("a 4xx with a code that refuses the command for good, and a 401, are definite", () => {
+    for (const code of [
+      "DAML_FAILURE",
+      "DAML_AUTHORIZATION_ERROR",
+      "CONTRACT_NOT_FOUND",
+      "LOCAL_VERDICT_INACTIVE_CONTRACTS",
+      "LOCAL_VERDICT_LOCKED_CONTRACTS",
+      "INVALID_ARGUMENT",
+      "INVALID_FIELD",
+      "MISSING_FIELD",
+      "PERMISSION_DENIED",
+    ])
+      expect(isDefiniteLedgerRejection(ledgerError(400, { code }))).toBe(true);
+    expect(isDefiniteLedgerRejection(ledgerError(401))).toBe(true);
+  });
+
+  it("every other failure leaves the result unknown", () => {
+    // The participant's own timeout answers, and a proxy's.
+    expect(isDefiniteLedgerRejection(ledgerError(408, { code: "REQUEST_TIMEOUT" }))).toBe(false);
+    expect(isDefiniteLedgerRejection(ledgerError(504))).toBe(false);
+    expect(isDefiniteLedgerRejection(ledgerError(503, { code: "DAML_FAILURE" }))).toBe(false);
+    expect(isDefiniteLedgerRejection(ledgerError(500, { code: "INVALID_ARGUMENT" }))).toBe(false);
+    expect(isDefiniteLedgerRejection(ledgerError(429, { code: "PERMISSION_DENIED" }))).toBe(false);
+    // The command id is in flight or was accepted earlier; a code this SDK does not know; no code.
+    expect(isDefiniteLedgerRejection(ledgerError(409, { code: "DUPLICATE_COMMAND" }))).toBe(false);
+    expect(
+      isDefiniteLedgerRejection(ledgerError(409, { code: "SUBMISSION_ALREADY_IN_FLIGHT" })),
+    ).toBe(false);
+    expect(isDefiniteLedgerRejection(ledgerError(400, { code: "SOME_NEW_CODE" }))).toBe(false);
+    expect(isDefiniteLedgerRejection(ledgerError(400))).toBe(false);
+    expect(isDefiniteLedgerRejection(new Error("fetch failed"))).toBe(false);
+  });
+});
+
+describe("plain http and credentials", () => {
+  it("knows the loopback hosts", () => {
+    for (const host of ["localhost", "LOCALHOST", "canton.localhost", "127.0.0.1", "127.8.9.10"])
+      expect(isLoopbackHost(host)).toBe(true);
+    expect(isLoopbackHost(new URL("http://[::1]:7575").hostname)).toBe(true);
+    for (const host of ["participant.test", "localhost.example.com", "128.0.0.1", "10.0.0.1"])
+      expect(isLoopbackHost(host)).toBe(false);
+  });
+
+  it("checkCredentialUrl: https, loopback http, or http when allowed", () => {
+    expect(() => checkCredentialUrl(new URL("https://ledger"), "The URL")).not.toThrow();
+    expect(() => checkCredentialUrl(new URL("http://localhost:7575"), "The URL")).not.toThrow();
+    expect(() => checkCredentialUrl(new URL("http://ledger"), "The URL", true)).not.toThrow();
+    expect(() => checkCredentialUrl(new URL("http://ledger:7575/x"), "The URL")).toThrow(
+      "The URL http://ledger:7575 is plain http, which would send a credential unencrypted",
+    );
+    expect(() => checkCredentialUrl(new URL("ftp://ledger"), "The URL", true)).toThrow(
+      /must be http or https/,
+    );
+  });
+
+  it("the ledger client refuses to send a token over plain http to another host", () => {
+    const tokenProvider = async () => "token";
+    expect(() => new CantonLedgerClient({ baseUrl: "http://ledger", tokenProvider })).toThrow(
+      /The JSON Ledger API URL http:\/\/ledger is plain http/,
+    );
+    // Allowed explicitly, a loopback host, or no token to protect.
+    for (const options of [
+      { baseUrl: "http://ledger", tokenProvider, allowInsecureHttp: true },
+      { baseUrl: "http://127.0.0.1:7575", tokenProvider },
+      { baseUrl: "http://ledger" },
+    ])
+      expect(new CantonLedgerClient(options).baseUrl.protocol).toBe("http:");
+  });
+
+  it("the OAuth provider refuses to send the client secret over plain http to another host", () => {
+    const credentials = { clientId: "client", clientSecret: "secret" };
+    expect(() =>
+      oauthClientCredentialsTokenProvider({
+        tokenUrl: "http://auth.example/token",
+        ...credentials,
+      }),
+    ).toThrow(/The OAuth token URL http:\/\/auth.example is plain http/);
+    for (const options of [
+      { tokenUrl: "http://auth.example/token", allowInsecureHttp: true },
+      { tokenUrl: "http://localhost:8082/token" },
+    ])
+      expect(() =>
+        oauthClientCredentialsTokenProvider({ ...options, ...credentials }),
+      ).not.toThrow();
+  });
+});
+
+describe("active contracts over the participant's list limit", () => {
+  it("throws an error that names the limit, with the ledger error as its cause", async () => {
+    const party = `alice::1220${"ab".repeat(32)}`;
+    const refusal = {
+      status: 413,
+      json: { code: "JSON_API_MAXIMUM_LIST_ELEMENTS_NUMBER_REACHED", cause: "201 > 200" },
+    };
+    const { fetchFunction } = mockFetch({
+      "/v2/state/active-contracts": [refusal, { status: 413, json: { code: "OTHER" } }],
+    });
+    const client = new CantonLedgerClient({ baseUrl: "https://ledger", fetch: fetchFunction });
+    const error = await client
+      .activeContracts(party, { kind: "wildcard" }, { activeAtOffset: 1 })
+      .catch((err: unknown) => err);
+    expect((error as Error).message).toMatch(/http-list-max-elements-limit, default 200/);
+    expect(isListLimitError((error as Error).cause)).toBe(true);
+    // Any other refusal is rethrown as it is.
+    await expect(
+      client.activeContracts(party, { kind: "wildcard" }, { activeAtOffset: 1 }),
+    ).rejects.toBeInstanceOf(CantonLedgerError);
   });
 });

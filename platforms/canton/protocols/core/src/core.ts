@@ -26,6 +26,7 @@ import type {
   DisclosureSource,
   JsTransaction,
   LfType,
+  RetiringCorePackage,
   TransactionReaders,
 } from "@wormhole-foundation/sdk-canton";
 import {
@@ -44,6 +45,7 @@ import {
   parseCantonPartyId,
   pinnedCorePackageIds,
   readCreatedEventBlob,
+  retiringCorePackage,
   templateModuleAndEntity,
   uniqueCommandId,
 } from "@wormhole-foundation/sdk-canton";
@@ -84,7 +86,10 @@ export interface CantonWormholeCoreOptions {
    * (CantonPlatform options), else the guardians' core disclosure service of the network.
    */
   disclosureSource?: DisclosureSource;
-  /** Pinned wormhole-core package ids; default: the network's entry of corePackageIds */
+  /**
+   * Pinned wormhole-core package ids. Default: the ids of the connection
+   * (CantonPlatformOptions.corePackageIds), else the network's entry of corePackageIds.
+   */
   corePackageIds?: CorePackageIds;
   /** How the guardianGovernance signature of a disclosed contract is checked; default: blob envelope */
   anchorStrategy?: AnchorStrategy;
@@ -122,7 +127,7 @@ function senderParty(sender: AccountAddress<CantonChains> | string): string {
 
 function messageFeeError(fee: bigint): Error {
   return new Error(
-    `The message fee is ${fee} (10^-10 units of the fee instrument); this client supports only a zero fee until milestone M5`,
+    `The message fee is ${fee} (10^-10 units of the fee instrument); this client supports only a zero fee`,
   );
 }
 
@@ -182,7 +187,7 @@ export function selectEmitter(
 /**
  * The Canton core bridge client (wormhole-core). The configured guardianGovernance party
  * (`contracts.coreBridge`) is its root of trust: every disclosed core contract must carry a pinned
- * package id and be signed by that party (plan 5.7), and a published message counts only when its
+ * package id and be signed by that party, and a published message counts only when its
  * registrar is that party, as the guardian watcher requires.
  */
 export class CantonWormholeCore<N extends Network, C extends CantonChains>
@@ -192,6 +197,8 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
   readonly guardianGovernance: string;
   /** Pinned wormhole-core package ids, current first */
   readonly packageIds: readonly string[];
+  /** The retiring package id and the deadline of its publishes, when a deadline is configured */
+  readonly retiringPackage: RetiringCorePackage | undefined;
   private readonly anchorStrategy: AnchorStrategy;
   private defaultDisclosureSource: DisclosureSource | undefined;
 
@@ -215,7 +222,9 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
         `No guardianGovernance party (contracts.coreBridge) is configured for Canton ${network}`,
       );
     this.guardianGovernance = parseCantonPartyId(contracts.coreBridge);
-    this.packageIds = pinnedCorePackageIds(network, options.corePackageIds);
+    const corePackageIds = options.corePackageIds ?? connection.corePackageIds;
+    this.packageIds = pinnedCorePackageIds(network, corePackageIds);
+    this.retiringPackage = retiringCorePackage(network, corePackageIds);
     this.anchorStrategy = options.anchorStrategy ?? new BlobEnvelopeAnchor();
   }
 
@@ -305,7 +314,7 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
   /**
    * The create argument of a disclosed contract as JSON: the served payload when the source has
    * one, else read from the created event blob with the template's record layout. Either way it
-   * has the trust of an RPC read (plan 5.7); only the anchor checks are trusted.
+   * has the trust of an RPC read; only the anchor checks are trusted.
    */
   private createArgumentJson(contract: DisclosedContract, layout: LfType): unknown {
     if (contract.payload !== undefined) return contract.payload;
@@ -577,7 +586,7 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
   /**
    * Publishes a message from the sender's Emitter, with the CoreState disclosed. The sender pays
    * (fee zero only). With several Emitters, pass `options.emitterId`. No emitter is registered
-   * on the way (D4).
+   * on the way.
    */
   async *publishMessage(
     sender: AccountAddress<C>,
@@ -654,6 +663,9 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
     const { messages, dropped } = extractPublishedMessages(transaction.events, {
       guardianGovernance: this.guardianGovernance,
       packageIds: this.packageIds,
+      ...(this.retiringPackage
+        ? { retiring: this.retiringPackage, recordTime: transaction.recordTime }
+        : {}),
     });
     if (messages.length === 0 && dropped.length > 0)
       throw new Error(
@@ -666,7 +678,8 @@ export class CantonWormholeCore<N extends Network, C extends CantonChains>
 
   /**
    * The Wormhole messages of a transaction: each PublishMessage exercise at any depth of the
-   * transaction tree, on the pinned package, whose registrar is guardianGovernance. The reader
+   * transaction tree, on the pinned package, whose registrar is guardianGovernance. A publish on
+   * the retiring package counts only before its deadline, when one is configured. The reader
    * (`readAs`, `options.readAs`, the connection's readers, or any party) must be an informee of
    * the transaction.
    */

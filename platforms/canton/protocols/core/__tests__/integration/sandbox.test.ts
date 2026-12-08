@@ -188,6 +188,8 @@ describeLedger("Canton core protocol on a ledger", () => {
   const ledger = new CantonLedgerClient({
     baseUrl: LEDGER_URL ?? "http://localhost:1",
     ...(TOKEN ? { tokenProvider: staticTokenProvider(TOKEN) } : {}),
+    // A local sandbox has no TLS and may be reached by a container host name.
+    allowInsecureHttp: true,
   });
   const suffix = Date.now().toString(36);
   let synchronizerId: string;

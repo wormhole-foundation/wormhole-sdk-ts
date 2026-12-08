@@ -1,4 +1,9 @@
-import { UniversalAddress, encoding, toNative } from "@wormhole-foundation/sdk-connect";
+import {
+  UniversalAddress,
+  encoding,
+  toNative,
+  toUniversal,
+} from "@wormhole-foundation/sdk-connect";
 import {
   CantonAddress,
   emitterAddress,
@@ -159,5 +164,29 @@ describe("id parsers", () => {
       /64 lowercase hex/,
     );
     expect(() => parseCantonTemplateId(`${packageId}:CoreState`)).toThrow(/Template id/);
+  });
+});
+
+describe("toUniversal for Canton", () => {
+  const party = `alice::1220${"ab".repeat(32)}`;
+
+  it("derives the universal address of a party and an instrument through CantonAddress", () => {
+    expect(toUniversal("Canton", party).toUint8Array()).toEqual(partyAddress(party));
+    expect(toUniversal("Canton", party)).toEqual(toNative("Canton", party).toUniversalAddress());
+    expect(toUniversal("Canton", `${party}/USD`).toUint8Array()).toEqual(
+      instrumentTokenAddress({ admin: party, id: "USD" }),
+    );
+  });
+
+  it("reads 32 bytes of hex as they are, and still refuses what is no address", () => {
+    const hex = "0f".repeat(32);
+    expect(encoding.hex.encode(toUniversal("Canton", hex).toUint8Array())).toBe(hex);
+    expect(() => toUniversal("Canton", "not an address")).toThrow(/Invalid Canton address/);
+  });
+
+  it("does not change other platforms", () => {
+    const evm = "0x00000000219ab540356cBB839Cbe05303d7705Fa";
+    expect(toUniversal("Ethereum", evm)).toEqual(new UniversalAddress(evm, "hex"));
+    expect(() => toUniversal("Ethereum", "0x1234")).toThrow(/invalid length/);
   });
 });

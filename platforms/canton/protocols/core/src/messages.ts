@@ -1,9 +1,11 @@
 // Wormhole messages of a Canton transaction, read as the guardian watcher reads them
 // (node/pkg/watchers/canton, cantonclient messagesFromTx and decodeWormholeMessage).
 import type { UniversalAddress } from "@wormhole-foundation/sdk-connect";
+import type { RetiringCorePackage } from "@wormhole-foundation/sdk-canton";
 import { encoding } from "@wormhole-foundation/sdk-connect";
 import {
   CORE_TEMPLATES,
+  decodeTime,
   emitterAddress,
   parseCantonTemplateId,
 } from "@wormhole-foundation/sdk-canton";
@@ -30,6 +32,33 @@ export interface MessageFilter {
   guardianGovernance: string;
   /** Pinned package ids: the exercise must execute one of them */
   packageIds: readonly string[];
+  /**
+   * The retiring package id and its deadline. As the watcher does, a publish executed by this
+   * package counts only when the record time of the transaction is before the deadline; it is
+   * dropped when the transaction has no record time. Without this field, a publish under any
+   * pinned package counts at any time.
+   */
+  retiring?: RetiringCorePackage;
+  /** The record time of the transaction (JsTransaction.recordTime); used with `retiring` */
+  recordTime?: string | undefined;
+}
+
+/** Why the guardians drop a publish under the retiring package, or undefined when they accept it */
+function retiringPackageProblem(filter: MessageFilter): string | undefined {
+  const retiring = filter.retiring!;
+  let recordTime: Date;
+  try {
+    recordTime = decodeTime(filter.recordTime);
+  } catch {
+    return "the transaction has no record time to compare with the deadline";
+  }
+  // The record time is the sequencer's; decodeTime drops what is below a millisecond, which
+  // only moves a time at the deadline's own millisecond to the deadline, where it is refused.
+  if (recordTime.getTime() >= retiring.acceptedBefore.getTime())
+    return `the record time ${
+      filter.recordTime
+    } is not before the deadline ${retiring.acceptedBefore.toISOString()}`;
+  return undefined;
 }
 
 function fieldOf(value: unknown, field: string): unknown {
@@ -45,7 +74,8 @@ function fieldOf(value: unknown, field: string): unknown {
  * PublishMessage on Wormhole.Core.State:Emitter, executed by a pinned package, whose result's
  * registrar is guardianGovernance. Pinned package plus registrar also covers the watcher's
  * signatory check: the pinned Emitter template is signed by its guardianGovernance, which is the
- * registrar. Every other PublishMessage exercise is listed in `dropped` with the reason.
+ * registrar. A publish under the retiring package also needs a record time before the deadline
+ * (`filter.retiring`). Every other PublishMessage exercise is listed in `dropped` with the reason.
  */
 export function extractPublishedMessages(
   events: readonly unknown[],
@@ -69,6 +99,13 @@ export function extractPublishedMessages(
     if (!filter.packageIds.includes(packageId)) {
       dropped.push(`node ${nodeId} executes package ${packageId}, which is not pinned`);
       continue;
+    }
+    if (filter.retiring && packageId === filter.retiring.packageId) {
+      const problem = retiringPackageProblem(filter);
+      if (problem !== undefined) {
+        dropped.push(`node ${nodeId} executes the retiring package ${packageId}: ${problem}`);
+        continue;
+      }
     }
     if (fieldOf(exercised, "consuming") !== true) {
       dropped.push(`node ${nodeId} is not a consuming exercise`);

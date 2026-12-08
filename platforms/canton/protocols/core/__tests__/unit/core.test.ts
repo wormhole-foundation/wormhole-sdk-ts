@@ -101,7 +101,7 @@ function setup(
 ) {
   const { fetchFunction, requests } = mockFetch(replies);
   const ledger = new CantonLedgerClient({
-    baseUrl: "http://participant.test",
+    baseUrl: "https://participant.test",
     fetch: fetchFunction,
   });
   const { coreBridge, network, ...coreOptions } = options;
@@ -126,7 +126,7 @@ const exerciseOf = (tx: CantonUnsignedTransaction<Network, "Canton">) =>
 
 describe("construction", () => {
   it("needs the guardianGovernance party and a pinned package", () => {
-    const ledger = new CantonLedgerClient({ baseUrl: "http://participant.test" });
+    const ledger = new CantonLedgerClient({ baseUrl: "https://participant.test" });
     expect(() => new CantonWormholeCore("Devnet", "Canton", ledger, {})).toThrow(
       /No guardianGovernance party \(contracts.coreBridge\)/,
     );
@@ -141,7 +141,7 @@ describe("construction", () => {
   });
 
   it("fromRpc takes network, chain and contracts from the one configured chain", async () => {
-    const ledger = new CantonLedgerClient({ baseUrl: "http://participant.test" });
+    const ledger = new CantonLedgerClient({ baseUrl: "https://participant.test" });
     const config = networkPlatformConfigs("Devnet", "Canton");
     const core = await CantonWormholeCore.fromRpc(ledger, {
       Canton: { ...config.Canton!, contracts: { coreBridge: SANDBOX_GG } },
@@ -157,7 +157,7 @@ describe("construction", () => {
   });
 
   it("fromRpc ignores the chains of other platforms in the config", async () => {
-    const ledger = new CantonLedgerClient({ baseUrl: "http://participant.test" });
+    const ledger = new CantonLedgerClient({ baseUrl: "https://participant.test" });
     const canton = {
       ...networkPlatformConfigs("Devnet", "Canton").Canton!,
       contracts: { coreBridge: SANDBOX_GG },
@@ -186,7 +186,7 @@ describe("construction", () => {
     }
     const wh = new Wormhole("Devnet", [Platform], {
       chains: {
-        Canton: { rpc: "http://participant.test", contracts: { coreBridge: SANDBOX_GG } },
+        Canton: { rpc: "https://participant.test", contracts: { coreBridge: SANDBOX_GG } },
       },
     });
     const ids = await wh.getChain("Canton").parseTransaction(UPDATE_ID);
@@ -200,7 +200,7 @@ describe("construction", () => {
   it("takes the disclosure source from the options, the connection, or the network", () => {
     const source: DisclosureSource = new StaticDisclosureSource({ core: [] });
     const ledger = new CantonLedgerClient({
-      baseUrl: "http://participant.test",
+      baseUrl: "https://participant.test",
       disclosureSource: source,
     });
     expect(
@@ -220,12 +220,57 @@ describe("construction", () => {
         },
       ).disclosureSource(),
     ).toBe(other);
-    const bare = new CantonLedgerClient({ baseUrl: "http://participant.test" });
+    const bare = new CantonLedgerClient({ baseUrl: "https://participant.test" });
     expect(() =>
       new CantonWormholeCore("Devnet", "Canton", bare, {
         coreBridge: SANDBOX_GG,
       }).disclosureSource(),
     ).toThrow(/Devnet has no core disclosure service URL/);
+  });
+});
+
+describe("pinned package ids of the connection", () => {
+  it("uses the ids of the connection where the network has none, as fromRpc needs", async () => {
+    const contracts = { coreBridge: SANDBOX_GG };
+    const bare = new CantonLedgerClient({ baseUrl: "https://participant.test" });
+    expect(() => new CantonWormholeCore("Mainnet", "Canton", bare, contracts)).toThrow(
+      /No wormhole-core package id is known for Canton Mainnet/,
+    );
+    const deadline = "2026-12-08T00:00:00Z";
+    const connection = new CantonLedgerClient({
+      baseUrl: "https://participant.test",
+      corePackageIds: {
+        current: OTHER_PACKAGE,
+        retiring: CORE_PACKAGE_ID,
+        retiringAcceptedBefore: deadline,
+      },
+    });
+    const core = new CantonWormholeCore("Mainnet", "Canton", connection, contracts);
+    expect(core.packageIds).toEqual([OTHER_PACKAGE, CORE_PACKAGE_ID]);
+    expect(core.retiringPackage).toEqual({
+      packageId: CORE_PACKAGE_ID,
+      acceptedBefore: new Date(deadline),
+    });
+    // The client's own option comes first.
+    const own = CantonWormholeCore.withOptions("Mainnet", "Canton", connection, contracts, {
+      corePackageIds: { current: CORE_PACKAGE_ID },
+    });
+    expect(own.packageIds).toEqual([CORE_PACKAGE_ID]);
+    expect(own.retiringPackage).toBeUndefined();
+    // Through the platform, as chain.getWormholeCore() builds it.
+    const platform = new CantonPlatform(
+      "Mainnet",
+      {
+        Canton: {
+          ...networkPlatformConfigs("Mainnet", "Canton").Canton!,
+          rpc: "https://participant.test",
+          contracts,
+        },
+      },
+      { corePackageIds: { current: OTHER_PACKAGE } },
+    );
+    const fromRpc = await CantonWormholeCore.fromRpc(platform.getRpc("Canton"), platform.config);
+    expect(fromRpc.packageIds).toEqual([OTHER_PACKAGE]);
   });
 });
 
@@ -421,7 +466,7 @@ describe("publishMessage", () => {
           0,
         ),
       ),
-    ).rejects.toThrow(/The message fee is 5 .* only a zero fee until milestone M5/);
+    ).rejects.toThrow(/The message fee is 5 .* only a zero fee$/);
   });
 
   it("refuses an emitter on another synchronizer than the CoreState", async () => {
@@ -767,7 +812,7 @@ describe("parseTransaction and parseMessages", () => {
       "/v2/updates/update-by-id": [{ json: update() }, { json: update() }],
     });
     const connection = new CantonLedgerClient({
-      baseUrl: "http://participant.test",
+      baseUrl: "https://participant.test",
       fetch: fetchFunction,
       readAs: [SANDBOX_PUBLISHER],
     });
@@ -857,6 +902,49 @@ describe("parseTransaction and parseMessages", () => {
     await expect(
       setup(replyWith(nonConsuming)).core.parseTransaction(UPDATE_ID, SANDBOX_PUBLISHER),
     ).rejects.toThrow(/is not a consuming exercise/);
+  });
+
+  it("counts a publish of the retiring package only before its deadline", async () => {
+    // The recorded transaction has record time 2026-12-07T16:26:52.115703Z.
+    const retiring = (retiringAcceptedBefore?: string | Date) => ({
+      corePackageIds: {
+        current: OTHER_PACKAGE,
+        retiring: CORE_PACKAGE_ID,
+        ...(retiringAcceptedBefore !== undefined ? { retiringAcceptedBefore } : {}),
+      },
+    });
+    const parse = (options: CantonWormholeCoreOptions, json: unknown = update()) =>
+      setup(replyWith(json), undefined, options).core.parseTransaction(
+        UPDATE_ID,
+        SANDBOX_PUBLISHER,
+      );
+    expect(await parse(retiring("2026-12-07T16:26:53Z"))).toHaveLength(1);
+    expect(await parse(retiring(new Date("2026-12-07T16:26:52.116Z")))).toHaveLength(1);
+    // The deadline is exclusive, and a record time in the deadline's millisecond is refused.
+    await expect(parse(retiring("2026-12-07T16:26:52.115Z"))).rejects.toThrow(
+      /executes the retiring package 1c9e2ffa.*: the record time 2026-12-07T16:26:52.115703Z is not before the deadline 2026-12-07T16:26:52.115Z/,
+    );
+    await expect(parse(retiring("2026-12-01T00:00:00Z"))).rejects.toThrow(
+      /is not before the deadline/,
+    );
+    // As the watcher does: no record time, no publish under the retiring package.
+    const withoutRecordTime = update();
+    delete withoutRecordTime.update.Transaction.value.recordTime;
+    await expect(parse(retiring("2026-12-08T00:00:00Z"), withoutRecordTime)).rejects.toThrow(
+      /the transaction has no record time/,
+    );
+    // Without a configured deadline the SDK cannot tell: the publish counts.
+    expect(await parse(retiring(), withoutRecordTime)).toHaveLength(1);
+    // The deadline does not apply to the current package.
+    expect(
+      await parse({
+        corePackageIds: {
+          current: CORE_PACKAGE_ID,
+          retiring: OTHER_PACKAGE,
+          retiringAcceptedBefore: "2026-12-01T00:00:00Z",
+        },
+      }),
+    ).toHaveLength(1);
   });
 
   it("returns no message for a transaction without a publish", async () => {

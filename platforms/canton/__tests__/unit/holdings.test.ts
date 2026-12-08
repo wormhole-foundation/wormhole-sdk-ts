@@ -1,6 +1,7 @@
 import type { CantonHolding } from "../../src/holdings.js";
 import {
   holdingAmountRaw,
+  lockIsActive,
   parseHoldings,
   readHoldings,
   selectInputHoldings,
@@ -68,7 +69,97 @@ describe("parseHoldings", () => {
   });
 });
 
+describe("locks", () => {
+  const NOW = new Date("2026-12-08T12:00:00.000Z");
+  const lock = (fields: Record<string, unknown>) => ({
+    holders: [OTHER],
+    expiresAt: null,
+    expiresAfter: null,
+    context: null,
+    ...fields,
+  });
+
+  it("a holding with no lock, or with an expired lock, is unlocked", () => {
+    expect(lockIsActive(null, undefined, NOW)).toBe(false);
+    expect(lockIsActive(undefined, undefined, NOW)).toBe(false);
+    // expiresAt is an inclusive deadline.
+    expect(lockIsActive(lock({ expiresAt: "2026-12-08T12:00:00Z" }), undefined, NOW)).toBe(false);
+    expect(lockIsActive(lock({ expiresAt: "2026-12-07T00:00:00Z" }), undefined, NOW)).toBe(false);
+    // expiresAfter counts from the creation of the holding.
+    expect(
+      lockIsActive(
+        lock({ expiresAfter: { microseconds: "3600000000" } }),
+        "2026-12-08T10:00:00Z",
+        NOW,
+      ),
+    ).toBe(false);
+    // The earlier of the two deadlines decides.
+    expect(
+      lockIsActive(
+        lock({ expiresAt: "2027-01-01T00:00:00Z", expiresAfter: { microseconds: "1000000" } }),
+        "2026-12-08T10:00:00Z",
+        NOW,
+      ),
+    ).toBe(false);
+  });
+
+  it("a lock that has not expired, never expires, or cannot be read holds", () => {
+    expect(lockIsActive(lock({}), undefined, NOW)).toBe(true);
+    expect(lockIsActive(lock({ expiresAt: "2026-12-08T12:00:00.001Z" }), undefined, NOW)).toBe(
+      true,
+    );
+    expect(
+      lockIsActive(
+        lock({ expiresAfter: { microseconds: "7200000001" } }),
+        "2026-12-08T10:00:00Z",
+        NOW,
+      ),
+    ).toBe(true);
+    // No creation time to count from, an unreadable deadline, a lock that is not a record.
+    expect(lockIsActive(lock({ expiresAfter: { microseconds: "1" } }), undefined, NOW)).toBe(true);
+    expect(lockIsActive(lock({ expiresAt: "yesterday" }), undefined, NOW)).toBe(true);
+    expect(lockIsActive(lock({ expiresAfter: "1h" }), "2026-12-08T10:00:00Z", NOW)).toBe(true);
+    expect(lockIsActive("locked", undefined, NOW)).toBe(true);
+  });
+
+  it("parseHoldings counts a holding with an expired lock as unlocked", () => {
+    const entries = [
+      activeContractEntry(
+        holdingEvent(1, view("1.0", { lock: lock({ expiresAt: "2026-12-08T11:00:00Z" }) })),
+      ),
+      activeContractEntry(
+        holdingEvent(2, view("2.0", { lock: lock({ expiresAt: "2026-12-08T13:00:00Z" }) })),
+      ),
+      activeContractEntry({
+        ...holdingEvent(3, view("4.0", { lock: lock({ expiresAfter: { microseconds: "60" } }) })),
+        createdAt: "2026-12-08T11:59:00Z",
+      }),
+    ];
+    const parsed = parseHoldings(entries, OWNER, NOW);
+    expect(parsed.map((holding) => holding.locked)).toEqual([false, true, false]);
+    expect(unlockedBalance(parsed, INSTRUMENT, 0)).toBe(5n);
+  });
+});
+
 describe("readHoldings", () => {
+  it("says what to do when the party has more holdings than the participant lists", async () => {
+    const { ledger } = mockLedger({
+      "/v2/state/ledger-end": [{ json: { offset: 9 } }],
+      "/v2/state/active-contracts": [
+        {
+          status: 413,
+          json: { code: "JSON_API_MAXIMUM_LIST_ELEMENTS_NUMBER_REACHED", cause: "201 > 200" },
+        },
+      ],
+    });
+    const error = await readHoldings(ledger, OWNER).catch((err: unknown) => err);
+    expect((error as Error).message).toMatch(
+      /more active contracts of this filter than the participant returns in one response \(http-list-max-elements-limit, default 200\)/,
+    );
+    expect((error as Error).message).toMatch(/merge them/);
+    expect(((error as Error).cause as { status?: number }).status).toBe(413);
+  });
+
   it("queries the Holding interface with its view at the ledger end", async () => {
     const { ledger, requests } = mockLedger({
       "/v2/state/ledger-end": [{ json: { offset: 9 } }],
@@ -167,10 +258,16 @@ describe("amounts and selection", () => {
     );
   });
 
-  it("a holding with more digits than the token's decimals stops the selection only when selected", () => {
+  it("a holding with more digits than the token's decimals is never selected", () => {
     const withDust = [holding(1, "5.0"), holding(2, "0.001")];
     expect(selectInputHoldings(withDust, INSTRUMENT, 500n, 2)).toEqual([cid(1)]);
-    expect(() => selectInputHoldings(withDust, INSTRUMENT, 501n, 2)).toThrow(/exceeds 2 decimals/);
+    expect(() => selectInputHoldings(withDust, INSTRUMENT, 501n, 2)).toThrow(
+      /cover 500 raw .* 501 raw needed; 1 holding\(s\) with more than 2 decimals were not used/,
+    );
+    // The largest holding does not fit: the others still cover the amount.
+    const largestDoesNotFit = [holding(1, "500.0000000001"), holding(2, "300.0")];
+    expect(selectInputHoldings(largestDoesNotFit, INSTRUMENT, 10000n, 2)).toEqual([cid(2)]);
+    expect(selectInputHoldings(largestDoesNotFit, INSTRUMENT, 10000n, 10)).toEqual([cid(1)]);
   });
 
   it("sums the unlocked balance", () => {

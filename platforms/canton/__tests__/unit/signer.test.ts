@@ -5,7 +5,11 @@ import {
   CantonLedgerError,
   CantonTokenProviderError,
 } from "../../src/ledger.js";
-import { CantonLocalSigner, getCantonSigner } from "../../src/signer.js";
+import {
+  CantonLocalSigner,
+  CantonSubmitResultUnknownError,
+  getCantonSigner,
+} from "../../src/signer.js";
 import type { CantonCommandEnvelope } from "../../src/unsignedTransaction.js";
 import { CantonUnsignedTransaction, buildCommandEnvelope } from "../../src/unsignedTransaction.js";
 import { mockFetch, mockLedger } from "../mocks/ledger.js";
@@ -67,6 +71,9 @@ describe("CantonLocalSigner", () => {
     expect(() => new CantonLocalSigner("Canton", ledger, PARTY, { maxAttempts: 0 })).toThrow(
       /maxAttempts/,
     );
+    expect(() => new CantonLocalSigner("Canton", ledger, PARTY, { rebuildDelayMs: -1 })).toThrow(
+      /rebuildDelayMs/,
+    );
   });
 
   it("submits each transaction in order and returns update ids", async () => {
@@ -104,7 +111,7 @@ describe("CantonLocalSigner", () => {
     const { ledger, requests } = mockLedger({
       [SUBMIT]: [inactive, inactive, committed("1220cc")],
     });
-    const signer = new CantonLocalSigner("Canton", ledger, PARTY);
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY, { rebuildDelayMs: 0 });
     let rebuilds = 0;
     const tx = new CantonUnsignedTransaction(
       envelopeFor(1, "publish-1"),
@@ -133,7 +140,10 @@ describe("CantonLocalSigner", () => {
 
   it("stops after maxAttempts", async () => {
     const { ledger, requests } = mockLedger({ [SUBMIT]: [inactive, inactive, inactive] });
-    const signer = new CantonLocalSigner("Canton", ledger, PARTY, { maxAttempts: 2 });
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY, {
+      maxAttempts: 2,
+      rebuildDelayMs: 0,
+    });
     const tx = new CantonUnsignedTransaction(
       envelopeFor(1),
       "Devnet",
@@ -181,6 +191,89 @@ describe("CantonLocalSigner", () => {
     expect(message).toMatch(/after that period, a resubmission can commit again/);
     expect(message).toMatch(/Check the ledger for command id publish-9 before you resubmit/);
     expect(message).not.toMatch(/is deduplicated by the participant\./);
+    expect(error).toBeInstanceOf(CantonSubmitResultUnknownError);
+    expect((error as CantonSubmitResultUnknownError).commandId).toBe("publish-9");
+    expect((error as Error).cause).toBeInstanceOf(TypeError);
+  });
+
+  it("reports an unknown result for an answer that is not a definite refusal", async () => {
+    const answers = [
+      // A proxy or the participant gave up waiting: the command can still commit.
+      { status: 504, text: "upstream request timeout" },
+      { status: 503, json: { code: "SERVICE_NOT_RUNNING", cause: "unavailable" } },
+      { status: 408, json: { code: "REQUEST_TIMEOUT", cause: "The request timed out" } },
+      { status: 429, text: "slow down" },
+      // The same command id is in flight or was accepted earlier.
+      { status: 409, json: { code: "SUBMISSION_ALREADY_IN_FLIGHT", cause: "in flight" } },
+      { status: 409, json: { code: "DUPLICATE_COMMAND", cause: "duplicate" } },
+      // An error code that is not on the list of definite refusals, and no code at all.
+      { status: 400, json: { code: "SOME_NEW_CODE", cause: "?" } },
+      { status: 400, text: "bad request" },
+    ];
+    const { ledger, requests } = mockLedger({ [SUBMIT]: [...answers] });
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY, { rebuildDelayMs: 0 });
+    for (const answer of answers) {
+      const tx = new CantonUnsignedTransaction(
+        envelopeFor(1, "publish-7"),
+        "Devnet",
+        "Canton",
+        "publish",
+        false,
+        async () => envelopeFor(2),
+      );
+      const error = await signer.signAndSend([tx]).catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(CantonSubmitResultUnknownError);
+      expect((error as Error).message).toMatch(
+        new RegExp(
+          `command publish-7: result unknown \\(POST .* failed with HTTP ${answer.status}`,
+        ),
+      );
+      const cause = (error as Error).cause;
+      expect(cause).toBeInstanceOf(CantonLedgerError);
+      expect((cause as CantonLedgerError).status).toBe(answer.status);
+    }
+    // None of them is resubmitted.
+    expect(requests).toHaveLength(answers.length);
+  });
+
+  it("rethrows a definite refusal as the ledger error", async () => {
+    const answers = [
+      { status: 400, json: { code: "DAML_FAILURE", cause: "assertion failed" } },
+      { status: 403, json: { code: "PERMISSION_DENIED", cause: "denied" } },
+      { status: 404, json: { code: "CONTRACT_NOT_FOUND", cause: "not found" } },
+    ];
+    const { ledger } = mockLedger({ [SUBMIT]: [...answers] });
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY);
+    for (const answer of answers) {
+      const tx = new CantonUnsignedTransaction(envelopeFor(1), "Devnet", "Canton", "publish");
+      const error = await signer.signAndSend([tx]).catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(CantonLedgerError);
+      expect((error as CantonLedgerError).status).toBe(answer.status);
+      expect((error as Error).message).not.toMatch(/result unknown/);
+    }
+  });
+
+  it("waits before each rebuild, longer each time", async () => {
+    const { ledger } = mockLedger({ [SUBMIT]: [inactive, inactive, committed("1220ee")] });
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY, { rebuildDelayMs: 40 });
+    const rebuiltAfterMs: number[] = [];
+    const startedAt = Date.now();
+    const tx = new CantonUnsignedTransaction(
+      envelopeFor(1),
+      "Devnet",
+      "Canton",
+      "publish",
+      false,
+      async () => {
+        rebuiltAfterMs.push(Date.now() - startedAt);
+        return envelopeFor(2);
+      },
+    );
+    expect(await signer.signAndSend([tx])).toEqual(["1220ee"]);
+    expect(rebuiltAfterMs).toHaveLength(2);
+    // 40 ms before the first rebuild, 80 ms more before the second (timers may fire 1 ms early).
+    expect(rebuiltAfterMs[0]).toBeGreaterThanOrEqual(38);
+    expect(rebuiltAfterMs[1]! - rebuiltAfterMs[0]!).toBeGreaterThanOrEqual(78);
   });
 
   it("rebuilds after a locked contract, which a transaction in flight is replacing", async () => {
@@ -189,7 +282,7 @@ describe("CantonLocalSigner", () => {
       json: { code: "LOCAL_VERDICT_LOCKED_CONTRACTS", cause: "locked", context: {} },
     };
     const { ledger, requests } = mockLedger({ [SUBMIT]: [locked, committed("1220dd")] });
-    const signer = new CantonLocalSigner("Canton", ledger, PARTY);
+    const signer = new CantonLocalSigner("Canton", ledger, PARTY, { rebuildDelayMs: 0 });
     const tx = new CantonUnsignedTransaction(
       envelopeFor(1, "publish-2"),
       "Devnet",
@@ -209,7 +302,7 @@ describe("CantonLocalSigner", () => {
   it("a failing token provider is not an unknown result: nothing was submitted", async () => {
     const { fetchFunction, requests } = mockFetch({ [SUBMIT]: [committed("1220aa")] });
     const ledger = new CantonLedgerClient({
-      baseUrl: "http://participant.test",
+      baseUrl: "https://participant.test",
       tokenProvider: async () => {
         throw new Error("token endpoint answered HTTP 500");
       },

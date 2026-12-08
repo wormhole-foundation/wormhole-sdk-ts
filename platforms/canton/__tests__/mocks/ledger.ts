@@ -48,7 +48,7 @@ export function mockFetch(replies: Record<string, MockReply[]>) {
 export function mockLedger(replies: Record<string, MockReply[]>) {
   const { fetchFunction, requests } = mockFetch(replies);
   const ledger = new CantonLedgerClient({
-    baseUrl: "http://participant.test",
+    baseUrl: "https://participant.test",
     tokenProvider: async () => "token",
     fetch: fetchFunction,
   });
