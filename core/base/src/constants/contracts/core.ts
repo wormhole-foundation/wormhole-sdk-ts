@@ -22,6 +22,7 @@ export const coreBridgeContracts = [[
     ["Optimism",  "0xEe91C335eab126dF5fDB3797EA9d6aD93aeC9722"],
     ["Pythnet",   "H3fxXJ86ADW2PNuDDmZJg6mzTtPxkYCpNuQUTgmJ7AjU"],
     ["Base",      "0xbebdb6C8ddC678FfA9f8748f85C815C556Dd8ac6"],
+    ["Xlayer",    "0x194B123c5E96B9b2E49763619985790Dc241CAC0"],
     ["Sei",       "sei1gjrrme22cyha4ht2xapn3f08zzw6z3d4uxx6fyy9zd5dyr3yxgzqqncdqn"],
     ["Wormchain", "wormhole1ufs3tlq4umljk0qfe8k5ya0x6hpavn897u2cnf9k0en9jr7qarqqaqfk2j"],
     ["Berachain", "0xCa1D5a146B03f6303baF59e5AD5615ae0b9d146D"],

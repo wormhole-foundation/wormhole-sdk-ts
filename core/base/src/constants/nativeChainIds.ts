@@ -38,6 +38,7 @@ const chainNetworkNativeChainIdEntries = [
       ["Dymension",   "dymension_1100-1"],
       ["Provenance",  "pio-mainnet-1"],
       ["Noble",       "noble-1"],
+      ["Xlayer",      196n],
       ["Linea",       59144n],
       ["Berachain",   80094n],
       ["Seievm",      1329n],
