@@ -32,6 +32,7 @@ const rpcConfig = [[
     ["Provenance",  "https://rpc.provenance.io/"],
     ["Noble",       "https://noble-rpc.polkachu.com/"],
     ["Linea",       "https://rpc.linea.build"],
+    ["Xlayer",      "https://xlayerrpc.okx.com/"],
     ["Klaytn",      "https://public-en.node.kaia.io"],
     ["Berachain",   "https://rpc.berachain.com"],
     ["Seievm",      "https://evm-rpc.sei-apis.com"],

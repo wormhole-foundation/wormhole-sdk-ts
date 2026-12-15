@@ -29,6 +29,7 @@ export const executorContracts = [[
     ["Sui",             "0xdb0fe8bb1e2b5be628adbea0636063325073e1070ee11e4281457dfd7f158235"],
     ["Unichain",        "0x764dD868eAdD27ce57BCB801E4ca4a193d231Aed"],
     ["Worldchain",      "0x8689b4E6226AdC8fa8FF80aCc3a60AcE31e8804B"],
+    ["Xlayer",          "0x43e61e718543655Be57924c4c67aa452ad8127C7"],
     ["XRPLEVM",         "0x8345E90Dcd92f5Cf2FAb0C8E2A56A5bc2c30d896"],
     ["Monad",           "0xC04dE634982cAdF2A677310b73630B7Ac56A3f65"],
     ["MegaETH",         "0xD405E0A1f3f9edc25Ea32d0B079d6118328b2EcB"],

@@ -32,6 +32,7 @@ const finalityThresholds = [
   ["Optimism",   512],
   ["Base",       512],
   ["Arbitrum",   4096], // TODO: validate, this is inferred from vaa metrics timing
+  ["Xlayer",     1500], // finalized tag lags ~1,420-1,470 blocks (~24min at 1s blocks), measured Dec 2026
   ["Worldchain", 512],
   ["Polygon",    2],  // ~5s finality
   // Single block finality
@@ -131,6 +132,7 @@ const blockTimeMilliseconds = [
   ["Solana",              400],
   ["Sui",               3_000],
   ["Unichain",          1_000],
+  ["Xlayer",            1_000],
   ["Worldchain",        2_000],
   ["Ink",               1_000],
   ["Wormchain",         5_000],
