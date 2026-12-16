@@ -10,6 +10,11 @@ describe("Amount Tests", function () {
     [10.0005, 6, { amount: "10000500", decimals: 6 }],
     ["00000010.5", 2, { amount: "1050", decimals: 2 }],
     ["00000010.55000000", 2, { amount: "1055", decimals: 2 }],
+    // numbers that JS stringifies using scientific notation must still parse
+    [0.0000001, 8, { amount: "10", decimals: 8 }], // (0.0000001).toString() === "1e-7"
+    [1e-7, 18, { amount: "100000000000", decimals: 18 }],
+    [1.5e-7, 8, { amount: "15", decimals: 8 }],
+    [1e21, 0, { amount: "1000000000000000000000", decimals: 0 }],
   ];
 
   it("should parse a number or string value", function () {
@@ -40,6 +45,9 @@ describe("Amount Tests", function () {
     expect(() => {
       amount.parse("405.0", NaN);
     }).toThrow();
+    expect(() => {
+      amount.parse(1e-9, 8);
+    }).toThrow(); // scientific notation with more precision than decimals
   });
 
   const baseUnitCases: [amount.Amount, bigint][] = [
