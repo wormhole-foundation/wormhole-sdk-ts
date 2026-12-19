@@ -174,7 +174,7 @@ export class SolanaTBTCBridge<N extends Network, C extends SolanaChains>
       nonce: 0,
     };
 
-    const ata = await getAssociatedTokenAddress(tbtcMint, senderPk);
+    const ata = await getAssociatedTokenAddress(tbtcMint, senderPk, true);
 
     const toGateway = contracts.tbtc.get(this.network, recipient.chain);
 
@@ -255,7 +255,7 @@ export class SolanaTBTCBridge<N extends Network, C extends SolanaChains>
     const { tbtcMint, wrappedTbtcToken, wrappedTbtcMint } =
       await this.gateway.account.custodian.fetch(custodian);
 
-    const ata = await getAssociatedTokenAddress(tbtcMint, recipientPk);
+    const ata = await getAssociatedTokenAddress(tbtcMint, recipientPk, true);
 
     const ataExists = await this.connection.getAccountInfo(ata);
     if (!ataExists) {
@@ -277,6 +277,7 @@ export class SolanaTBTCBridge<N extends Network, C extends SolanaChains>
     const wrappedTokenAta = await getAssociatedTokenAddress(
       wrappedTbtcMint,
       recipientPk,
+      true,
     );
 
     instructions.push(

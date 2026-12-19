@@ -28,7 +28,7 @@ export class SolanaChain<
     const ata = await getAssociatedTokenAddress(
       mint,
       owner,
-      false,
+      true,
       tokenProgram,
     );
     return {

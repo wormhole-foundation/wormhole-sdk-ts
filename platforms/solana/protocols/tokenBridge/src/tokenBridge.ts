@@ -471,7 +471,7 @@ export class SolanaTokenBridge<N extends Network, C extends SolanaChains>
     let senderTokenAddress = await getAssociatedTokenAddress(
       tokenAddress,
       senderAddress,
-      false,
+      true,
       tokenProgram,
     );
 
@@ -757,7 +757,7 @@ export class SolanaTokenBridge<N extends Network, C extends SolanaChains>
     const ata = await getAssociatedTokenAddress(
       tokenAddress,
       senderAddress,
-      false,
+      true,
       tokenProgram,
     );
 

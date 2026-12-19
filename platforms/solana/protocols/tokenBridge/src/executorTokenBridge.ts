@@ -228,7 +228,7 @@ export class SolanaExecutorTokenBridge<
     const fromTokenAccount = getAssociatedTokenAddressSync(
       mint,
       senderPubkey,
-      false,
+      true,
       tokenProgram,
     );
 

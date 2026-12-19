@@ -148,7 +148,7 @@ export class SolanaCircleBridge<N extends Network, C extends SolanaChains>
     );
 
     const senderPk = new SolanaAddress(sender).unwrap();
-    const senderATA = getAssociatedTokenAddressSync(usdc, senderPk);
+    const senderATA = getAssociatedTokenAddressSync(usdc, senderPk, true);
 
     const destinationDomain = circle.circleChainId.get(
       this.network,
