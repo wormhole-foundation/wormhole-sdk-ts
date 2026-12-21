@@ -186,32 +186,59 @@ export class SolanaSendSigner<N extends Network, C extends SolanaChains>
       if (this._debug)
         console.log(`Signing: ${description} for ${this.address()}`);
 
-      let priorityFeeIx: TransactionInstruction[] | undefined;
-      if (this._priorityFee?.percentile && this._priorityFee.percentile > 0)
-        priorityFeeIx = await createPriorityFeeInstructions(
+      const withFees = (this._priorityFee?.percentile ?? 0) > 0;
+      // Newer web3.js releases can decode additional versions. Never
+      // recompile those messages as V0 or insert legacy budget instructions.
+      if (
+        withFees &&
+        isVersionedTransaction(transaction) &&
+        transaction.version !== 'legacy' &&
+        transaction.version !== 0
+      )
+        throw new Error(
+          'Automatic priority fees require a legacy or V0 message',
+        );
+
+      const tables =
+        isVersionedTransaction(transaction) && (withFees || this._debug)
+          ? await resolveLookupTables(this._rpc, transaction)
+          : [];
+      if (this._debug) logTxDetails(transaction, tables);
+
+      if (withFees) {
+        const priorityFeeIx = await createPriorityFeeInstructions(
           this._rpc,
           transaction,
           this._priorityFee.percentile,
           this._priorityFee.percentileMultiple,
           this._priorityFee.min,
           this._priorityFee.max,
+          tables,
         );
 
-      if (this._debug) logTxDetails(transaction);
+        if (priorityFeeIx.length) {
+          if (isVersionedTransaction(transaction)) {
+            const msg = TransactionMessage.decompile(transaction.message, {
+              addressLookupTableAccounts: tables,
+            });
+            msg.instructions.push(...priorityFeeIx);
+            transaction.message =
+              transaction.version === 'legacy'
+                ? msg.compileToLegacyMessage()
+                : msg.compileToV0Message(tables);
+          } else {
+            transaction.add(...priorityFeeIx);
+          }
+        }
+      }
 
       // Try to send the transaction up to 5 times
       for (let i = 0; i < this._maxResubmits; i++) {
         try {
           if (isVersionedTransaction(transaction)) {
-            if (priorityFeeIx && i === 0) {
-              const msg = TransactionMessage.decompile(transaction.message);
-              msg.instructions.push(...priorityFeeIx);
-              transaction.message = msg.compileToV0Message();
-            }
             transaction.message.recentBlockhash = blockhash;
             transaction.sign([this._keypair, ...(extraSigners ?? [])]);
           } else {
-            if (priorityFeeIx && i === 0) transaction.add(...priorityFeeIx);
             transaction.recentBlockhash = blockhash;
             transaction.lastValidBlockHeight = lastValidBlockHeight;
             transaction.partialSign(this._keypair, ...(extraSigners ?? []));
@@ -279,11 +306,14 @@ export class SolanaSendSigner<N extends Network, C extends SolanaChains>
   }
 }
 
-export function logTxDetails(transaction: Transaction | VersionedTransaction) {
+export function logTxDetails(
+  transaction: Transaction | VersionedTransaction,
+  addressLookupTableAccounts?: AddressLookupTableAccount[],
+) {
   if (isVersionedTransaction(transaction)) {
     console.log(transaction.signatures);
     const msg = transaction.message;
-    const keys = msg.getAccountKeys();
+    const keys = msg.getAccountKeys({ addressLookupTableAccounts });
     msg.compiledInstructions.forEach((ix) => {
       console.log('Program', keys.get(ix.programIdIndex)!.toBase58());
       console.log('Data: ', encoding.hex.encode(ix.data));
@@ -323,27 +353,50 @@ export async function createPriorityFeeInstructions(
   multiple: number = DEFAULT_PERCENTILE_MULTIPLE,
   minPriorityFee: number = DEFAULT_MIN_PRIORITY_FEE,
   maxPriorityFee: number = DEFAULT_MAX_PRIORITY_FEE,
+  addressLookupTableAccounts?: AddressLookupTableAccount[],
 ): Promise<TransactionInstruction[]> {
+  // Keep the caller's explicit budget, including a zero price. The runtime
+  // rejects a second instruction of the same compute budget type.
+  const budgetTypes = isVersionedTransaction(transaction)
+    ? transaction.message.compiledInstructions
+        .filter(
+          (ix) =>
+            transaction.message.staticAccountKeys[ix.programIdIndex]?.equals(
+              ComputeBudgetProgram.programId,
+            ),
+        )
+        .map((ix) => ix.data[0])
+    : transaction.instructions
+        .filter((ix) => ix.programId.equals(ComputeBudgetProgram.programId))
+        .map((ix) => ix.data[0]);
+
   const [computeBudget, priorityFee] = await Promise.all([
-    determineComputeBudget(connection, transaction),
-    determinePriorityFee(
-      connection,
-      transaction,
-      feePercentile,
-      multiple,
-      minPriorityFee,
-      maxPriorityFee,
-    ),
+    budgetTypes.includes(2)
+      ? undefined
+      : determineComputeBudget(connection, transaction),
+    budgetTypes.includes(3)
+      ? undefined
+      : determinePriorityFee(
+          connection,
+          transaction,
+          feePercentile,
+          multiple,
+          minPriorityFee,
+          maxPriorityFee,
+          addressLookupTableAccounts,
+        ),
   ]);
 
-  return [
-    ComputeBudgetProgram.setComputeUnitLimit({
-      units: computeBudget,
-    }),
-    ComputeBudgetProgram.setComputeUnitPrice({
-      microLamports: priorityFee,
-    }),
-  ];
+  const instructions: TransactionInstruction[] = [];
+  if (computeBudget !== undefined)
+    instructions.push(
+      ComputeBudgetProgram.setComputeUnitLimit({ units: computeBudget }),
+    );
+  if (priorityFee !== undefined)
+    instructions.push(
+      ComputeBudgetProgram.setComputeUnitPrice({ microLamports: priorityFee }),
+    );
+  return instructions;
 }
 
 /**
@@ -379,24 +432,34 @@ export async function determineComputeBudget(
   return computeBudget;
 }
 
+async function resolveLookupTables(
+  connection: Connection,
+  transaction: VersionedTransaction,
+) {
+  return Promise.all(
+    transaction.message.addressTableLookups.map(async ({ accountKey }) => {
+      const { value } = await connection.getAddressLookupTable(accountKey);
+      if (!value)
+        throw new Error(
+          `Address lookup table ${accountKey.toBase58()} not found`,
+        );
+      return value;
+    }),
+  );
+}
+
 // Helper function to get the writable accounts from a transaction
 export async function getWritableAccounts(
   connection: Connection,
   transaction: Transaction | VersionedTransaction,
+  addressLookupTableAccounts?: AddressLookupTableAccount[],
 ): Promise<PublicKey[]> {
   if (isVersionedTransaction(transaction)) {
-    const luts = (
-      await Promise.all(
-        transaction.message.addressTableLookups.map((acc) =>
-          connection.getAddressLookupTable(acc.accountKey),
-        ),
-      )
-    )
-      .map((lut) => lut.value)
-      .filter((val) => val !== null) as AddressLookupTableAccount[];
     const msg = transaction.message;
     const keys = msg.getAccountKeys({
-      addressLookupTableAccounts: luts ?? undefined,
+      addressLookupTableAccounts:
+        addressLookupTableAccounts ??
+        (await resolveLookupTables(connection, transaction)),
     });
     return msg.compiledInstructions
       .flatMap((ix) => ix.accountKeyIndexes)
@@ -419,6 +482,7 @@ export async function getWritableAccounts(
  * @param multiple The multiple to apply to the percentile fee
  * @param minPriorityFee The minimum priority fee to use
  * @param maxPriorityFee The maximum priority fee to use
+ * @param addressLookupTableAccounts Previously resolved tables for this message
  * @returns the priority fee to use according to the recent transactions and the given parameters
  */
 export async function determinePriorityFee(
@@ -428,6 +492,7 @@ export async function determinePriorityFee(
   multiple: number = DEFAULT_PERCENTILE_MULTIPLE,
   minPriorityFee: number = DEFAULT_MIN_PRIORITY_FEE,
   maxPriorityFee: number = DEFAULT_MAX_PRIORITY_FEE,
+  addressLookupTableAccounts?: AddressLookupTableAccount[],
 ): Promise<number> {
   // https://twitter.com/0xMert_/status/1768669928825962706
 
@@ -438,6 +503,7 @@ export async function determinePriorityFee(
   const lockedWritableAccounts = await getWritableAccounts(
     connection,
     transaction,
+    addressLookupTableAccounts,
   );
 
   try {
