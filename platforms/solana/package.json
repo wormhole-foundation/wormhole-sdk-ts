@@ -43,6 +43,8 @@
     "prettier": "prettier --write ./src"
   },
   "devDependencies": {
+    "@solana/compat": "^8.7.0",
+    "@solana/kit": "^8.7.0",
     "nock": "^13.3.3"
   },
   "dependencies": {
@@ -56,6 +58,9 @@
   "type": "module",
   "typesVersions": {
     "*": {
+      "kit": [
+        "dist/esm/kit.d.ts"
+      ],
       "*": [
         "dist/esm/index.d.ts"
       ]
@@ -71,6 +76,23 @@
       "types": "./dist/esm/address.d.ts",
       "import": "./dist/esm/address.js",
       "default": "./dist/esm/address.js"
+    },
+    "./kit": {
+      "types": "./dist/esm/kit.d.ts",
+      "import": "./dist/esm/kit.js",
+      "default": "./dist/esm/kit.js"
+    }
+  },
+  "peerDependencies": {
+    "@solana/compat": "^8.7.0",
+    "@solana/kit": "^8.7.0"
+  },
+  "peerDependenciesMeta": {
+    "@solana/compat": {
+      "optional": true
+    },
+    "@solana/kit": {
+      "optional": true
     }
   }
 }
