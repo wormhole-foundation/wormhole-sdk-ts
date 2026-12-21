@@ -451,8 +451,8 @@ export async function determinePriorityFee(
         .map((dp) => dp.prioritizationFee)
         .sort((a, b) => a - b);
 
-      // Find the element in the distribution that matches the percentile requested
-      const idx = Math.ceil(recentFees.length * percentile);
+      // Nearest ranks start at 1. Percentile zero also selects the lowest sample.
+      const idx = Math.max(0, Math.ceil(recentFees.length * percentile) - 1);
       if (recentFees.length > idx) {
         let percentileFee = recentFees[idx]!;
 
