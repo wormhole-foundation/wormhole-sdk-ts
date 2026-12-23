@@ -37,16 +37,29 @@ export const _suiExecutorTokenBridgeState = [
 
 export const suiExecutorTokenBridgeState = constMap(_suiExecutorTokenBridgeState, [0, 1]);
 
+export function isExecutorTokenBridgeDestinationPaused(
+  network: Network,
+  destinationChain: Chain,
+): boolean {
+  return network === "Mainnet" && destinationChain === "Sui";
+}
+
 /**
  * Get the destination addresses for Executor Token Bridge transfers.
  * For Sui destinations, dstTransferRecipient (relayer emitter cap) and dstExecutionAddress (PTB resolver) are different.
  * For other chains, both addresses are the same (the relayer contract address).
+ * Throws if transfers to the destination are paused.
  */
 export function getExecutorTokenBridgeDestinationAddresses(
   network: "Mainnet" | "Testnet",
   destinationChain: Chain,
   dstRelayerAddress: string,
 ): { dstTransferRecipient: string; dstExecutionAddress: string } {
+  if (isExecutorTokenBridgeDestinationPaused(network, destinationChain)) {
+    throw new Error(
+      `Executor Token Bridge transfers to ${destinationChain} are paused on ${network}`,
+    );
+  }
   if (destinationChain === "Sui") {
     const suiState = suiExecutorTokenBridgeState(network);
     return {

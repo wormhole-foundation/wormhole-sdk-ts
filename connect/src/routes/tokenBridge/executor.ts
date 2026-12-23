@@ -196,6 +196,20 @@ export class ExecutorTokenBridgeRoute<N extends Network>
       };
     }
 
+    if (
+      contracts.isExecutorTokenBridgeDestinationPaused(
+        request.toChain.network,
+        request.toChain.chain,
+      )
+    ) {
+      return {
+        success: false,
+        error: new Error(
+          `Executor Token Bridge transfers to ${request.toChain.chain} are paused on ${request.toChain.network}`,
+        ),
+      };
+    }
+
     try {
       const dstTb = await request.toChain.getExecutorTokenBridge();
       let { gasLimit, msgValue } = await dstTb.estimateMsgValueAndGasLimit(
