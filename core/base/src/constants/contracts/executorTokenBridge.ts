@@ -29,7 +29,7 @@ export const executorTokenBridgeContracts = [[
     ["Monad",           { relayer: "0xf7E051f93948415952a2239582823028DacA948e", relayerWithReferrer: "0xee05C2e6075E2C86D1F5db4716Ff2A6c18889B20" }],
     ["Fogo",            { relayer: "tbr7Qje6qBzPwfM52csL5KFi8ps5c5vDyiVVBLYVdRf" }],
     ["MegaETH",         { relayer: "0x4eEC1c908aD6e778664Efb03386C429fE5710D77", relayerWithReferrer: "0xee05C2e6075E2C86D1F5db4716Ff2A6c18889B20" }],
-    ["Sui",             { relayer: "0x9b68b36399a3cd87680878d72253b3e8fdf82edb8ed74f7ec440b8bddd51f85d" }],
+    ["Sui",             { relayer: "0xb1e0242df1d0f762feeed0e54a9c694fa7517babf3e9ab02547a9bac941330d7" }],
     ["ZeroGravity",     { relayer: "0x584e4FeCDfcCD40B1F6b091C3D91ad6201ccADFd", relayerWithReferrer: "0xee05C2e6075E2C86D1F5db4716Ff2A6c18889B20" }],
   ]], [
   "Testnet", [

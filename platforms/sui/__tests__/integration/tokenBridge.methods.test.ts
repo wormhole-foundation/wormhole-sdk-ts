@@ -21,12 +21,12 @@ type TNet = typeof network;
 const configs = CONFIG[network].chains;
 
 const TOKEN_BRIDGE_STATE = "0xc57508ee0d4595e5a8728974a4a93a787d38f339757230d441e895422c07aba9";
-// AVAX origin (chain 6) → Sui-wrapped AVAX coin type (no 0x prefix, per trimSuiType)
+// AVAX origin (chain 6) → Sui-wrapped AVAX coin type
 const AVAX_ADDR = Uint8Array.from(
   Buffer.from("000000000000000000000000b31f66aa3c1e785363f0875a1b74e27b85fd66c7", "hex"),
 );
 const WAVAX_COIN_TYPE =
-  "1e8b532cca6569cab9f9b9ebc73f8c13885012ade714729aa3b450e0339ac766::coin::COIN";
+  "0x1e8b532cca6569cab9f9b9ebc73f8c13885012ade714729aa3b450e0339ac766::coin::COIN";
 
 describe("SuiTokenBridge methods", () => {
   const p = new SuiPlatform(network, configs);

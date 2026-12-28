@@ -4,6 +4,7 @@ import {
   encoding,
   finality,
   guardians,
+  suiExecutorTokenBridgeState,
   time,
   toChain as toChainName,
   toChainId,
@@ -957,7 +958,12 @@ export namespace TokenTransfer {
     }
 
     const dstCapabilities = capabilities[toChainId(dstChain.chain)];
-    if (!dstCapabilities || !dstCapabilities.requestPrefixes.includes("ERV1")) {
+    const supportsTokenBridgeRelay =
+      wh.network === "Mainnet" && dstChain.chain === "Sui"
+        ? dstCapabilities?.executorTokenBridgeRelayer ===
+          suiExecutorTokenBridgeState("Mainnet").relayerPackageId
+        : dstCapabilities?.requestPrefixes.includes("ERV1");
+    if (!dstCapabilities || !supportsTokenBridgeRelay) {
       throw new Error(`No executor capabilities found for destination chain ${dstChain.chain}`);
     }
 
