@@ -3,6 +3,7 @@ import { Transaction } from "@mysten/sui/transactions";
 import { SUI_CLOCK_OBJECT_ID } from "@mysten/sui/utils";
 import {
   contracts,
+  getSuiTokenBridgeRelayer,
   isNative,
   nativeChainIds,
   relayInstructionsLayout,
@@ -224,6 +225,11 @@ export class SuiExecutorTokenBridge<N extends Network, C extends SuiChains = Sui
     _sender: AccountAddress<C>,
     vaa: ExecutorTokenBridge.VAA,
   ): AsyncGenerator<SuiUnsignedTransaction<N, C>> {
+    const { relayerPackageId, relayerStateId } = getSuiTokenBridgeRelayer(
+      this.network,
+      vaa.payload.to.address.toString(),
+    );
+
     // Get coin type from VAA
     const coinType = await getTokenCoinType(
       this.provider,
@@ -268,8 +274,8 @@ export class SuiExecutorTokenBridge<N extends Network, C extends SuiChains = Sui
 
     // Command 4: execute_vaa_v1 (TB Relayer V4 execution)
     tx.moveCall({
-      target: `${this.relayerPackageId}::redeem::execute_vaa_v1`,
-      arguments: [tx.object(this.relayerStateId), receipt!],
+      target: `${relayerPackageId}::redeem::execute_vaa_v1`,
+      arguments: [tx.object(relayerStateId), receipt!],
       typeArguments: [coinType],
     });
 

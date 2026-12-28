@@ -5,7 +5,7 @@ import {
   getDynamicFieldValue,
   getPackageIdFromType,
   isValidSuiType,
-  trimSuiType,
+  normalizeSuiType,
 } from "@wormhole-foundation/sdk-sui";
 
 /** The fetched token-registry entry object (gRPC core), exposing top-level `type` + flat `json`. */
@@ -85,6 +85,6 @@ export const getTokenCoinType = async (
 
   const value = await getDynamicFieldValue(provider, coinTypesObjectId, name);
   if (value === null || value === undefined) return null;
-  // The value is the coin type as an ascii::String (rendered directly).
-  return trimSuiType(value as string);
+  // The value is the coin type as an ascii::String without a 0x prefix.
+  return normalizeSuiType(value as string);
 };

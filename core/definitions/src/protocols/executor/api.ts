@@ -56,6 +56,7 @@ export type Capabilities = {
   gasDropOffLimit: string;
   maxGasLimit: string;
   maxMsgValue: string; // the maximum msgValue, inclusive of the gasDropOffLimit
+  executorTokenBridgeRelayer?: string; // set only where Token Bridge support is not listed as ERV1
 };
 
 export interface CapabilitiesResponse {
