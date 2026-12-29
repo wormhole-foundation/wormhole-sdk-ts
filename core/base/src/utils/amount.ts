@@ -21,6 +21,31 @@ export function denoise(amount: string | number, decimals: number): number {
 }
 
 /**
+ * Expands a number given in scientific/exponential notation (e.g. "1e-7" or
+ * "1.5e+21") into a plain fixed-point decimal string, without rounding or
+ * losing precision. Returns the input unchanged if it is not in exponential
+ * notation.
+ *
+ * JavaScript stringifies numbers with a very small or very large magnitude
+ * using exponential notation (e.g. (0.0000001).toString() === "1e-7"), so any
+ * such value has to be normalized before it can be parsed digit-by-digit.
+ */
+function expandScientificNotation(value: string): string {
+  const match = /^(\d+)(?:\.(\d+))?[eE]([+-]?\d+)$/.exec(value);
+  if (!match) return value;
+
+  const [, intPart = "", fracPart = "", expPart = "0"] = match;
+  const exponent = Number(expPart);
+  const digits = intPart + fracPart;
+  // Position of the decimal point within `digits` after applying the exponent
+  const pointPos = intPart.length + exponent;
+
+  if (pointPos <= 0) return "0." + "0".repeat(-pointPos) + digits;
+  if (pointPos >= digits.length) return digits + "0".repeat(pointPos - digits.length);
+  return digits.slice(0, pointPos) + "." + digits.slice(pointPos);
+}
+
+/**
  * Parses a string or number into an Amount, given a decimal level
  * @param amount The string or number to parse
  * @param decimals The number of decimals for the token this amount is of
@@ -29,10 +54,10 @@ export function denoise(amount: string | number, decimals: number): number {
 export function parse(amount: string | number, decimals: number): Amount {
   validateAmountInput(amount, decimals);
 
-  amount = amount.toString();
-
-  // TODO :)
-  if (amount.includes("e")) throw new Error("Scientific notation is not supported yet by Amount");
+  // Numbers with a very small or very large magnitude are stringified by JS
+  // using scientific notation (e.g. 0.0000001 -> "1e-7"); expand these back
+  // into plain fixed-point decimal strings so they can be parsed exactly.
+  amount = expandScientificNotation(amount.toString());
 
   const chunks = amount.split(".");
   if (chunks.length > 2) throw "Too many decimals";
