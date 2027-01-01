@@ -61,11 +61,11 @@ export class RouteResolver<N extends Network> {
             rc.supportedChains(this.wh.network).includes(request.toChain.chain) &&
             rc.supportedChains(this.wh.network).includes(request.fromChain.chain);
 
-          const dstTokenAddress = canonicalAddress(
-            isNative(request.destination.id.address)
-              ? request.destination.wrapped!
-              : request.destination.id,
-          );
+          // routes may return the native token either as "native" or as its wrapped token
+          const dstTokenAddresses = [canonicalAddress(request.destination.id)];
+          if (isNative(request.destination.id.address) && request.destination.wrapped)
+            dstTokenAddresses.push(canonicalAddress(request.destination.wrapped));
+
           const destinationTokenSupported =
             (
               await rc.supportedDestinationTokens(
@@ -74,7 +74,7 @@ export class RouteResolver<N extends Network> {
                 request.toChain,
               )
             ).filter((tokenId: TokenId) => {
-              return canonicalAddress(tokenId) === dstTokenAddress;
+              return dstTokenAddresses.includes(canonicalAddress(tokenId));
             }).length > 0;
 
           return protocolSupported && destinationTokenSupported;
