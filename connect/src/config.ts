@@ -80,17 +80,18 @@ export function applyChainsConfigConfigOverrides<N extends Network, P extends Pl
   return override(base, overrides);
 }
 
-// recurse through the overrides and apply them to the base config
+// recurse through the overrides and apply them to a copy of the base config
+// so the shared CONFIG is never changed
 function override(base: any, overrides: any) {
-  if (!base) base = {};
+  const result = { ...base };
   for (const [key, value] of Object.entries(overrides)) {
     if (typeof value === "object" && !Array.isArray(value)) {
-      base[key] = override(base[key], value);
+      result[key] = override(result[key], value);
     } else {
-      base[key] = value;
+      result[key] = value;
     }
   }
-  return base;
+  return result;
 }
 
 const inNode = typeof process !== "undefined";
